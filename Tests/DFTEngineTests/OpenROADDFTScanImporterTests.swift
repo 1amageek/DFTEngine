@@ -343,15 +343,14 @@ struct OpenROADDFTScanImporterTests {
                 artifact: constraint.reference,
                 modeIDs: ["scan"]
             ),
-            pdk: PDKReference(
+            pdk: try PDKReference(
                 manifest: pdkManifest.reference,
                 manifestLocator: testArtifactLocator(
                     path: "pdk.json",
                     reference: pdkManifest.reference
                 ),
                 processID: importResult.processID,
-                version: "test",
-                digest: importResult.pdkDigest
+                version: "test"
             ),
             cellLibrary: cellLibrary,
             clocks: [

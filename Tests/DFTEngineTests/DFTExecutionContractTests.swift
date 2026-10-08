@@ -75,15 +75,14 @@ struct DFTExecutionContractTests {
                 artifact: constraintBinding.reference,
                 modeIDs: ["test"]
             ),
-            pdk: PDKReference(
+            pdk: try PDKReference(
                 manifest: pdkBinding.reference,
                 manifestLocator: testArtifactLocator(
                     path: "pdk.json",
                     reference: pdkBinding.reference
                 ),
                 processID: "fixture-process",
-                version: "1",
-                digest: String(repeating: "e", count: 64)
+                version: "1"
             ),
             operation: .atpg
         )

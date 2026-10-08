@@ -548,17 +548,21 @@ struct DFTEngineImplementationTests {
         })
     }
 
-    @Test("request validation rejects a PDK digest detached from its manifest")
-    func requestRequiresExactPDKIdentity() {
+    @Test("request validation rejects a PDK manifest without its exact input binding")
+    func requestRequiresExactPDKIdentity() throws {
         var request = makeRequest(
             operation: .scanInsertion,
             scanArchitecture: scanArchitecture(),
             insertionPolicy: DFTScanInsertionPolicy(scanCellName: "SDFF")
         )
-        request.pdk.digest = String(repeating: "f", count: 64)
+        let original = request.pdk
+        let replacement = try ArtifactReference(digest: ContentDigest(algorithm: .sha256, hexadecimalValue: String(repeating: "f", count: 64)),
+            byteCount: original.manifest.byteCount, descriptor: original.manifest.descriptor)
+        request.pdk = try PDKReference(manifest: replacement, manifestLocator: original.manifestLocator,
+            processID: original.processID, version: original.version)
 
         #expect(request.validationIssues(for: .scanInsertion).contains {
-            $0.code == "DFT_PDK_IDENTITY_MISMATCH"
+            $0.code == "DFT_INPUT_BINDING_MISSING"
         })
     }
 
@@ -2140,6 +2144,18 @@ struct DFTEngineImplementationTests {
                 path: "memory-bist-cell-mapping.json"
             ))
         }
+        let pdkReference: PDKReference
+        do {
+            pdkReference = try PDKReference(
+                manifest: pdkBinding.reference,
+                manifestLocator: testArtifactLocator(
+                    path: "pdk.json",
+                    reference: pdkBinding.reference
+                ),
+                processID: "test-process",
+                version: "1"
+            )
+        } catch { fatalError("Invalid DFT PDK fixture: \(error)") }
         return DFTRequest(
             runID: "run-\(operation.rawValue)",
             inputBindings: deduplicatedBindings(inputBindings),
@@ -2152,16 +2168,7 @@ struct DFTEngineImplementationTests {
                 artifact: constraintBinding.reference,
                 modeIDs: ["functional", "test"]
             ),
-            pdk: PDKReference(
-                manifest: pdkBinding.reference,
-                manifestLocator: testArtifactLocator(
-                    path: "pdk.json",
-                    reference: pdkBinding.reference
-                ),
-                processID: "test-process",
-                version: "1",
-                digest: String(repeating: "e", count: 64)
-            ),
+            pdk: pdkReference,
             cellLibrary: cellLibrary,
             operation: operation,
             testIntent: testIntent,
