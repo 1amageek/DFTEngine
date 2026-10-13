@@ -198,3 +198,16 @@ is explicitly supplied by LogicDesignSerialization. Retained draft designs are
 not reinterpreted as checked actual-cell netlists or functional proofs. Domain
 algorithms and qualification policy remain unchanged; timeout-bounded host tests
 verify the consumed execution paths. No local override enters release metadata.
+
+## Final Foundation Floor Compatibility
+
+The exact selectors in [Package.swift](Package.swift) adopt the final Foundation,
+LogicDesign, PDK and Timing floor on Native Swift 6.4. Production source, tests and
+declared profiles remain byte-identical to the realized-scan candidate. The existing
+104-method evidence remains valid under unchanged domain premises. Compatibility
+is checked through a fresh immutable scan output consumed by ATPG and STIL exchange,
+plus the digest-bound library-derived independent replay path. Scan IDs or decoded
+coverage alone do not establish fault detection. Existing byte budgets, typed
+failures, realized serial state control and the pending-owner evidence limitation
+remain unchanged. This check does not establish another platform, qualification or
+release authority; cumulative integration remains system-owned.

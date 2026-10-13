@@ -3,20 +3,20 @@ import PackageDescription
 
 let circuiteFoundationDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/CircuiteFoundation.git",
-    revision: "ae88104c556f5802819713ed741f5b2fffffc2d9"
+    revision: "c952ac5ebe3c21bf0cbd6d6ac239130efd732b3a"
 )
 
 let logicDesignDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/LogicDesign.git",
-    revision: "8dac4be0992607caeeaecb4a41e68b6cb47f72bd"
+    revision: "1a19e56b48860e291e6f9ac5d0abbbfd9ee40562"
 )
 
 let timingEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/TimingEngine.git",
-    revision: "d45fce341f25f5268aa506ac6a77ac22334ab99b"
+    revision: "8443da0800b07612e5140c6fd325aa6b81b21619"
 )
 
 let pdkKitDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PDKKit.git",
-    revision: "d827034e21b581443e52d7f6bb961b023ee26189"
+    revision: "9dc4d40931e7c9f8172fa09353fe2f3abe5c0233"
 )
 
 let signoffToolSupportDependency: Package.Dependency = .package(
