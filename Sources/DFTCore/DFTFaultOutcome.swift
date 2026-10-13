@@ -7,6 +7,7 @@ public struct DFTFaultOutcome: Sendable, Hashable, Codable {
     public var modelID: String?
     public var verificationID: String?
     public var processCaptureTiming: DFTProcessCaptureTiming?
+    public var processModelResult: DFTProcessFaultModelResult?
     public var reason: String
 
     public init(
@@ -16,6 +17,7 @@ public struct DFTFaultOutcome: Sendable, Hashable, Codable {
         modelID: String? = nil,
         verificationID: String? = nil,
         processCaptureTiming: DFTProcessCaptureTiming? = nil,
+        processModelResult: DFTProcessFaultModelResult? = nil,
         reason: String
     ) {
         self.faultID = faultID
@@ -24,6 +26,7 @@ public struct DFTFaultOutcome: Sendable, Hashable, Codable {
         self.modelID = modelID
         self.verificationID = verificationID
         self.processCaptureTiming = processCaptureTiming
+        self.processModelResult = processModelResult
         self.reason = reason
     }
 }

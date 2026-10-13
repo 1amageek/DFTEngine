@@ -8,20 +8,20 @@ let circuiteFoundationDependency: Package.Dependency = .package(
 
 let logicDesignDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/LogicDesign.git",
-    revision: "46b75742992299b370cb7db742a579d4f21e9863"
+    revision: "8dac4be0992607caeeaecb4a41e68b6cb47f72bd"
 )
 
 let timingEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/TimingEngine.git",
-    revision: "e23c2734f068c745e4da6edf2726601980a23aa9"
+    revision: "d45fce341f25f5268aa506ac6a77ac22334ab99b"
 )
 
 let pdkKitDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PDKKit.git",
-    revision: "4bd00d6c7cecc5ef1d5854d60f310fb94a3045b9"
+    revision: "d827034e21b581443e52d7f6bb961b023ee26189"
 )
 
 let signoffToolSupportDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/SignoffToolSupport.git",
-    exact: "26.812.0"
+    revision: "9cca85eb46bdec65d5c054d43a9f00a892490160"
 )
 
 let package = Package(
@@ -89,7 +89,8 @@ let package = Package(
                 .product(name: "LogicDesignSerialization", package: "LogicDesign"),
                 .product(name: "PDKCore", package: "PDKKit"),
                 "DFTCore",
-            ]
+            ],
+            exclude: ["DESIGN.md", "RealizedScan/DESIGN.md"]
         ),
         .target(
             name: "BISTEngine",
@@ -122,7 +123,8 @@ let package = Package(
         ),
         .executableTarget(
             name: "DFTCLI",
-            dependencies: ["DFTCLIKit"]
+            dependencies: ["DFTCLIKit", "DFTCore", "DFTExternalTools",
+                .product(name: "SignoffToolSupport", package: "SignoffToolSupport")]
         ),
         .testTarget(
             name: "DFTEngineTests",

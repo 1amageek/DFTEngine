@@ -53,14 +53,14 @@ public struct ExhaustiveRealizedScanATPGSearcher: RealizedScanATPGSearching {
               }) else {
             throw GateLevelATPGError.gateDesignMissing
         }
-        try validate(
+        try RealizedScanPatternSimulator().validate(
             implementation,
             architecture: architecture,
             snapshot: snapshot,
             module: module,
             configuration: configuration
         )
-        let clockPortName = try realizedClockPortName(
+        let clockPortName = try RealizedScanPatternSimulator().realizedClockPortName(
             implementation: implementation,
             module: module
         )
@@ -165,21 +165,21 @@ public struct ExhaustiveRealizedScanATPGSearcher: RealizedScanATPGSearching {
             executions.append(DFTScanPatternExecution(
                 id: patternID,
                 faultIDs: [fault.id],
-                chains: stimuli(
+                chains: try stimuli(
                     implementation: implementation,
                     candidate: detected
                 ),
                 capture: DFTScanCapture(
                     primaryInputs: detected.captureInputs,
                     expectedPrimaryOutputs:
-                        detected.goodResult.observedValues.last ?? [:]
+                        detected.captureOutputs
                 )
             ))
             outcomes.append(DFTFaultOutcome(
                 faultID: fault.id,
                 status: .detected,
                 patternID: patternID,
-                reason: "detected by exact scan-state load, functional capture and state/output comparison"
+                reason: "detected by serial load, functional capture and observable serial unload comparison"
             ))
         }
         diagnostics.append(DFTDiagnostic(
@@ -256,27 +256,29 @@ public struct ExhaustiveRealizedScanATPGSearcher: RealizedScanATPGSearching {
             for chain in implementation.chains {
                 inputs[chain.scanInSignal] = false
             }
-            let good = try simulator.simulate(
-                snapshot: snapshot,
-                inputCycles: [inputs],
-                initialState: initialState,
-                fault: nil,
-                sequentialContracts: configuration.sequentialCellContracts
+            let loadBits = Dictionary(uniqueKeysWithValues: implementation.chains.map { chain in
+                (chain.chainID, binaryString(chain.elements.reversed().map {
+                    initialState[$0.outputNetID] == true
+                }))
+            })
+            let replay = RealizedScanPatternSimulator()
+            let good = try replay.simulate(
+                snapshot: snapshot, implementation: implementation, clockSignal: clockPortName,
+                loadBits: loadBits, primaryInputs: inputs, fault: nil,
+                configuration: configuration, simulator: simulator
             )
-            let faulty = try simulator.simulate(
-                snapshot: snapshot,
-                inputCycles: [inputs],
-                initialState: initialState,
-                fault: fault,
-                sequentialContracts: configuration.sequentialCellContracts
+            let faulty = try replay.simulate(
+                snapshot: snapshot, implementation: implementation, clockSignal: clockPortName,
+                loadBits: loadBits, primaryInputs: inputs, fault: fault,
+                configuration: configuration, simulator: simulator
             )
-            if good.observedValues != faulty.observedValues
-                || good.finalState != faulty.finalState {
+            if good.capture != faulty.capture || good.unload != faulty.unload {
                 return RealizedScanDetectionCandidate(
                     assignment: assignment,
                     initialState: initialState,
                     captureInputs: inputs,
-                    goodResult: good
+                    captureOutputs: good.capture,
+                    unloadByChainID: good.unload
                 )
             }
         }
@@ -286,9 +288,12 @@ public struct ExhaustiveRealizedScanATPGSearcher: RealizedScanATPGSearching {
     private func stimuli(
         implementation: DFTScanImplementation,
         candidate: RealizedScanDetectionCandidate
-    ) -> [DFTScanChainStimulus] {
-        implementation.chains.map { chain in
+    ) throws -> [DFTScanChainStimulus] {
+        try implementation.chains.map { chain in
             let outputNetIDs = chain.elements.map(\.outputNetID)
+            guard let unload = candidate.unloadByChainID[chain.chainID] else {
+                throw GateLevelATPGError.scanImplementationMismatch("serial simulation omitted a chain")
+            }
             return DFTScanChainStimulus(
                 chainID: chain.chainID,
                 scanInSignal: chain.scanInSignal,
@@ -297,218 +302,7 @@ public struct ExhaustiveRealizedScanATPGSearcher: RealizedScanATPGSearching {
                 loadBits: binaryString(outputNetIDs.reversed().map {
                     candidate.initialState[$0] == true
                 }),
-                expectedUnloadBits: binaryString(
-                    outputNetIDs.reversed().map {
-                        candidate.goodResult.finalState[$0] == true
-                    }
-                )
-            )
-        }
-    }
-
-    private func realizedClockPortName(
-        implementation: DFTScanImplementation,
-        module: GateModule
-    ) throws -> String {
-        let clockNetIDs = Set(
-            implementation.chains.flatMap(\.elements).map(\.clockNetID)
-        )
-        guard clockNetIDs.count == 1,
-              let clockNetID = clockNetIDs.first else {
-            throw GateLevelATPGError.scanImplementationMismatch(
-                "the realized scan clock is not bound to one top-level input"
-            )
-        }
-        let inputPortIDs = Set(
-            module.ports.filter { $0.direction == .input }.map(\.id)
-        )
-        let clockPortIDs = module.portBindings.compactMap {
-            $0.netID == clockNetID && inputPortIDs.contains($0.portID)
-                ? $0.portID
-                : nil
-        }
-        guard clockPortIDs.count == 1,
-              let portName = module.ports.first(where: {
-                  $0.id == clockPortIDs[0]
-              })?.name else {
-            throw GateLevelATPGError.scanImplementationMismatch(
-                "the realized scan clock is not bound to one top-level input"
-            )
-        }
-        return portName
-    }
-
-    private func validate(
-        _ implementation: DFTScanImplementation,
-        architecture: DFTScanArchitecture,
-        snapshot: LogicDesignSnapshot,
-        module: GateModule,
-        configuration: DFTATPGConfiguration
-    ) throws {
-        let snapshotDigest = try LogicDesignSnapshotCodec.digest(snapshot)
-        guard implementation.architectureName == architecture.name,
-              implementation.transformedDesignDigest == snapshotDigest,
-              implementation.scanEnableSignal == architecture.scanEnableSignal,
-              implementation.testModeSignal == architecture.testModeSignal else {
-            throw GateLevelATPGError.scanImplementationMismatch(
-                "architecture or transformed-design identity differs"
-            )
-        }
-        let expectedChainCount = architecture.domains.reduce(0) {
-            $0 + $1.chainCount
-        }
-        guard implementation.chains.count == expectedChainCount,
-              !implementation.chains.isEmpty else {
-            throw GateLevelATPGError.scanImplementationMismatch(
-                "realized chain count differs from the declared architecture"
-            )
-        }
-        let netIDs = Set(module.nets.map(\.id))
-        let portsByID = Dictionary(
-            uniqueKeysWithValues: module.ports.map { ($0.id, $0) }
-        )
-        var boundPortsByNetID: [String: [RTLPort]] = [:]
-        for binding in module.portBindings {
-            guard let port = portsByID[binding.portID] else {
-                throw GateLevelATPGError.scanImplementationMismatch(
-                    "top-level port bindings reference an unknown port"
-                )
-            }
-            boundPortsByNetID[binding.netID, default: []].append(port)
-        }
-        guard boundPortsByNetID[implementation.scanEnableNetID]?.contains(
-            where: {
-                $0.name == implementation.scanEnableSignal
-                    && $0.direction == .input
-            }
-        ) == true,
-              boundPortsByNetID[implementation.testModeNetID]?.contains(
-                where: {
-                    $0.name == implementation.testModeSignal
-                        && $0.direction == .input
-                }
-              ) == true else {
-            throw GateLevelATPGError.scanImplementationMismatch(
-                "scan-enable or test-mode evidence is detached from its top-level input"
-            )
-        }
-        var cellsByID: [String: GateCell] = [:]
-        for cell in module.cells {
-            guard cellsByID.updateValue(cell, forKey: cell.id) == nil else {
-                throw GateLevelATPGError.scanImplementationMismatch(
-                    "the transformed design contains duplicate cell identity \(cell.id)"
-                )
-            }
-        }
-        var retainedCellIDs = Set<String>()
-        var retainedOutputNetIDs = Set<String>()
-        var retainedChainIDs = Set<String>()
-        var retainedScanInSignals = Set<String>()
-        var retainedScanOutSignals = Set<String>()
-        var chainCountsByDomain: [String: Int] = [:]
-        for chain in implementation.chains {
-            guard retainedChainIDs.insert(chain.chainID).inserted,
-                  retainedScanInSignals.insert(chain.scanInSignal).inserted,
-                  retainedScanOutSignals.insert(chain.scanOutSignal).inserted,
-                  architecture.domains.contains(where: {
-                      $0.id == chain.domainID
-                  }),
-                  boundPortsByNetID[chain.scanInNetID]?.contains(where: {
-                      $0.name == chain.scanInSignal && $0.direction == .input
-                  }) == true,
-                  boundPortsByNetID[chain.scanOutNetID]?.contains(where: {
-                      $0.name == chain.scanOutSignal && $0.direction == .output
-                  }) == true,
-                  !chain.elements.isEmpty,
-                  chain.elements.indices.allSatisfy({
-                      chain.elements[$0].position == $0
-                  }),
-                  chain.elements.first?.scanInNetID == chain.scanInNetID,
-                  chain.elements.last?.outputNetID == chain.scanOutNetID else {
-                throw GateLevelATPGError.scanImplementationMismatch(
-                    "chain \(chain.chainID) has invalid order or endpoints"
-                )
-            }
-            chainCountsByDomain[chain.domainID, default: 0] += 1
-            for (index, element) in chain.elements.enumerated() {
-                guard let cell = cellsByID[element.cellID],
-                      cell.instanceName == element.instanceName,
-                      cell.type == element.cellType,
-                      netIDs.contains(element.dataNetID),
-                      netIDs.contains(element.outputNetID),
-                      netIDs.contains(element.clockNetID),
-                      netIDs.contains(element.scanInNetID),
-                      netIDs.contains(element.scanEnableNetID),
-                      cell.pins.contains(where: {
-                          $0.name == element.outputPinName
-                            && $0.netID == element.outputNetID
-                      }),
-                      cell.pins.contains(where: {
-                          $0.name == element.dataPinName
-                            && $0.netID == element.dataNetID
-                      }),
-                      cell.pins.contains(where: {
-                          $0.name == element.clockPinName
-                            && $0.netID == element.clockNetID
-                      }),
-                      cell.pins.contains(where: {
-                          $0.name == element.scanInPinName
-                            && $0.netID == element.scanInNetID
-                      }),
-                      cell.pins.contains(where: {
-                          $0.name == element.scanEnablePinName
-                            && $0.netID == element.scanEnableNetID
-                      }),
-                      retainedCellIDs.insert(element.cellID).inserted,
-                      retainedOutputNetIDs.insert(element.outputNetID).inserted,
-                      element.scanEnableNetID
-                        == implementation.scanEnableNetID else {
-                    throw GateLevelATPGError.scanImplementationMismatch(
-                        "element \(element.cellID) is detached from the transformed design"
-                    )
-                }
-                switch (element.testModePinName, element.testModeNetID) {
-                case let (.some(pinName), .some(netID)):
-                    guard netID == implementation.testModeNetID,
-                          netIDs.contains(netID),
-                          cell.pins.contains(where: {
-                              $0.name == pinName && $0.netID == netID
-                          }) else {
-                        throw GateLevelATPGError.scanImplementationMismatch(
-                            "element \(element.cellID) has detached test-mode connectivity"
-                        )
-                    }
-                case (nil, nil):
-                    break
-                default:
-                    throw GateLevelATPGError.scanImplementationMismatch(
-                        "element \(element.cellID) has incomplete test-mode connectivity"
-                    )
-                }
-                if index > 0,
-                   chain.elements[index - 1].outputNetID
-                    != element.scanInNetID {
-                    throw GateLevelATPGError.scanImplementationMismatch(
-                        "chain \(chain.chainID) has a broken serial edge"
-                    )
-                }
-                if let contract = configuration.sequentialCellContracts.first(
-                    where: { $0.matches(cellType: element.cellType) }
-                ), contract.elementKind != .edgeTriggered
-                    || contract.clockEdge != .rising {
-                    throw GateLevelATPGError.scanExecutionUnsupported(
-                        "latches and non-rising-edge scan cells require a separate timing profile"
-                    )
-                }
-            }
-        }
-        guard architecture.domains.allSatisfy({
-            chainCountsByDomain[$0.id] == $0.chainCount
-        }), retainedCellIDs.count == architecture.domains.reduce(0, {
-            $0 + $1.estimatedElementCount
-        }) else {
-            throw GateLevelATPGError.scanImplementationMismatch(
-                "realized chain or element coverage differs from the declared domains"
+                expectedUnloadBits: unload
             )
         }
     }
@@ -579,5 +373,6 @@ private struct RealizedScanDetectionCandidate {
     var assignment: Int
     var initialState: [String: Bool]
     var captureInputs: [String: Bool]
-    var goodResult: GateLevelSequentialSimulationResult
+    var captureOutputs: [String: Bool]
+    var unloadByChainID: [String: String]
 }

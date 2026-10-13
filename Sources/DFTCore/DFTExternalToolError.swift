@@ -12,7 +12,9 @@ public enum DFTExternalToolError: Error, LocalizedError, Sendable, Hashable {
     case implementationMismatch(expected: String, actual: String)
     case implementationVersionMismatch(expected: String, actual: String)
     case invalidArtifactReference(path: String, message: String)
+    @available(*, deprecated, message: "Use processExited to preserve raw process output")
     case processFailed(executablePath: String, exitCode: Int32, standardError: String)
+    case processExited(executablePath: String, output: DFTExternalToolOutput)
     case executableIdentityMismatch(expected: String, actual: String)
     case artifactReaderUnavailable
     case requestFileWriteFailed(String)
@@ -44,6 +46,8 @@ public enum DFTExternalToolError: Error, LocalizedError, Sendable, Hashable {
             return "External DFT artifact reference \(path) is invalid: \(message)"
         case .processFailed(let executablePath, let exitCode, let standardError):
             return "External DFT tool \(executablePath) exited with code \(exitCode): \(standardError)"
+        case .processExited(let executablePath, let output):
+            return "External DFT tool \(executablePath) exited with code \(output.exitCode): \(String(decoding: output.standardError, as: UTF8.self))"
         case .executableIdentityMismatch(let expected, let actual):
             return "External DFT executable digest \(actual) does not match descriptor \(expected)."
         case .artifactReaderUnavailable:

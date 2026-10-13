@@ -5,6 +5,7 @@ import DFTCore
 import DFTPatternExchange
 import Foundation
 import Testing
+import SignoffToolSupport
 
 @Suite("Icarus DFT scan-pattern replay provider")
 struct IcarusDFTScanPatternReplayProviderTests {
@@ -113,8 +114,8 @@ struct IcarusDFTScanPatternReplayProviderTests {
         }
     }
 
-    @Test("golden mismatch is not accepted as a fault observation")
-    func rejectsGoldenMismatch() async throws {
+    @Test("golden mismatch is not accepted as a fault observation", arguments: [0, 1])
+    func rejectsGoldenMismatch(exitCode: Int) async throws {
         let workspace = try temporaryDirectory()
         defer { removeTemporaryDirectory(workspace) }
         let compiler = try fakeCompiler(in: workspace)
@@ -123,7 +124,7 @@ struct IcarusDFTScanPatternReplayProviderTests {
             script: """
             #!/bin/sh
             printf '%s\n' 'DFT_REPLAY_GOLDEN_MISMATCH count=1'
-            exit 1
+            exit \(exitCode)
             """,
             in: workspace
         )
@@ -139,9 +140,13 @@ struct IcarusDFTScanPatternReplayProviderTests {
             _ = try await provider.replay(request)
             Issue.record("Expected golden replay mismatch")
         } catch let error as DFTScanPatternReplayError {
-            guard case .goldenReplayMismatch = error else {
-                Issue.record("Unexpected replay error: \(error)")
-                return
+            if exitCode == 0 {
+                guard case .goldenReplayMismatch = error else { throw error }
+            } else {
+                guard case .processExited("vvp-test", let output) = error else { throw error }
+                #expect(output.exitCode == 1)
+                #expect(output.standardOutput == Data("DFT_REPLAY_GOLDEN_MISMATCH count=1\n".utf8))
+                #expect(output.standardError.isEmpty)
             }
         }
     }
@@ -236,14 +241,10 @@ struct IcarusDFTScanPatternReplayProviderTests {
         do {
             _ = try await provider.replay(request)
             Issue.record("Expected compiler timeout")
-        } catch let error as DFTScanPatternReplayError {
-            guard case .processTimedOut(
-                implementationID: "iverilog-test",
-                timeoutSeconds: 0.05
-            ) = error else {
-                Issue.record("Unexpected replay error: \(error)")
-                return
-            }
+        } catch let error as TimedProcessError {
+            guard case .executionFailed(let failure) = error else { throw error }
+            #expect(failure.cause == .timedOut(timeoutSeconds: 0.05))
+            if let handle = failure.cleanupHandle { try await handle.close(timeoutSeconds: 2) }
         }
     }
 
@@ -280,13 +281,10 @@ struct IcarusDFTScanPatternReplayProviderTests {
         do {
             _ = try await task.value
             Issue.record("Expected replay cancellation")
-        } catch let error as DFTScanPatternReplayError {
-            guard case .processCancelled(
-                implementationID: "iverilog-test"
-            ) = error else {
-                Issue.record("Unexpected replay error: \(error)")
-                return
-            }
+        } catch let error as TimedProcessError {
+            guard case .executionFailed(let failure) = error else { throw error }
+            #expect(failure.cause == .cancelled)
+            if let handle = failure.cleanupHandle { try await handle.close(timeoutSeconds: 2) }
         }
     }
 
@@ -494,7 +492,9 @@ struct IcarusDFTScanPatternReplayProviderTests {
             artifactReader: store,
             artifactStore: store,
             timeoutSeconds: timeoutSeconds,
-            terminationGraceSeconds: 0.1
+            terminationGraceSeconds: 0.1,
+            maximumOutputByteCount: 1_048_576,
+            cleanupTimeoutSeconds: 2
         )
     }
 

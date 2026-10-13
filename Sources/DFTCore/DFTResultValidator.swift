@@ -371,9 +371,15 @@ public struct DFTResultValidator: Sendable {
                       let verificationID = outcome.verificationID,
                       !verificationID.isEmpty,
                       verificationID != modelID,
-                      let timing = outcome.processCaptureTiming else {
+                      let timing = outcome.processCaptureTiming,
+                      let modelResult = outcome.processModelResult,
+                      modelResult.status == .detected,
+                      modelResult.modelID == modelID,
+                      modelResult.captureTiming == timing,
+                      modelResult.patternBits == patterns.patterns.first(where: { $0.id == outcome.patternID })?.bits,
+                      !modelResult.reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     throw DFTResultValidationError.coverageInvalid(
-                        "process fault \(faultID) requires distinct model/verifier identities and retained capture timing"
+                        "process fault \(faultID) requires distinct model/verifier identities and exact retained model result/capture timing"
                     )
                 }
                 do {

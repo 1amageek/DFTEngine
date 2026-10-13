@@ -56,9 +56,10 @@ public struct DFTResultSemanticVerifier: Sendable {
             } else {
                 scanImplementation = nil
             }
+            let replayRequest = try await resolvingSequentialContracts(request, reading: artifacts)
             try await atpgVerifier.validate(
                 result,
-                for: request,
+                for: replayRequest,
                 design: design,
                 scanImplementation: scanImplementation
             )
@@ -69,6 +70,31 @@ public struct DFTResultSemanticVerifier: Sendable {
                 bindings: bindings,
                 reading: artifacts
             )
+        }
+    }
+
+    private func resolvingSequentialContracts(
+        _ request: DFTRequest, reading artifacts: any DFTArtifactReading
+    ) async throws -> DFTRequest {
+        guard let reference = request.cellLibrary else { return request }
+        do {
+            let manifest = try await FileSystemDFTCellLibraryLoader(artifactReader: artifacts).load(
+                reference, binding: request.requireBinding(for: reference.artifact))
+            guard manifest.processID == request.pdk.processID, manifest.version == request.pdk.version,
+                  manifest.pdkDigest == request.pdk.digest, let timingReference = reference.timingLibraryArtifact else {
+                throw DFTResultSemanticValidationError.semanticMismatch("ATPG library does not bind the exact PDK and timing source")
+            }
+            let timing = try await FileSystemDFTTimingLibraryLoader(artifactReader: artifacts).load(
+                timingReference, binding: request.requireBinding(for: timingReference))
+            _ = try DFTCellLibraryTimingValidator().validate(manifest: manifest, timingLibrary: timing)
+            var replay = request
+            replay.atpgConfiguration = request.atpgConfiguration?.replacingSequentialCellContracts(
+                manifest.bindings.map(\.sequentialCellContract))
+            return replay
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw DFTResultSemanticValidationError.semanticMismatch("ATPG library replay admission failed: \(error)")
         }
     }
 

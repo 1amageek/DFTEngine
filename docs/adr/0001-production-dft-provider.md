@@ -77,6 +77,14 @@ Every fault observation is correlated to the producer result by stable fault
 identity. The replay provider does not consume the producer's in-memory
 coverage result.
 
+Executable identity is observed before and after every invocation, including a
+failed invocation. A failure-side digest drift or read failure is emitted as a
+separate structured stderr diagnostic; the original typed process failure retains
+its first cause, raw bytes and live cleanup owner. If cleanup is pending, that
+postcheck is an observation at failure time and does not certify terminal identity
+after shutdown. The terminal CLI joins cleanup before exiting; failed execution
+never contributes successful qualification evidence.
+
 The realized-scan ATPG request retains the same process-scoped cell-library
 manifest consumed by scan import and a separate timing-library artifact. The
 request builder validates the exact imported manifest identity and propagates

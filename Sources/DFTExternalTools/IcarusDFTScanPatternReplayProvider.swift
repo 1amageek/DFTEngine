@@ -14,6 +14,8 @@ public struct IcarusDFTScanPatternReplayProvider: DFTScanPatternReplayProviding 
     public let artifactStore: any DFTArtifactStoring
     public let timeoutSeconds: Double
     public let terminationGraceSeconds: Double
+    public let maximumOutputByteCount: UInt64
+    public let cleanupTimeoutSeconds: Double
 
     public init(
         compilerDescriptor: DFTExternalToolDescriptor,
@@ -23,7 +25,9 @@ public struct IcarusDFTScanPatternReplayProvider: DFTScanPatternReplayProviding 
         artifactReader: any DFTArtifactReading,
         artifactStore: any DFTArtifactStoring,
         timeoutSeconds: Double = 300,
-        terminationGraceSeconds: Double = 2
+        terminationGraceSeconds: Double = 2,
+        maximumOutputByteCount: UInt64,
+        cleanupTimeoutSeconds: Double
     ) {
         self.compilerDescriptor = compilerDescriptor
         self.compilerURL = compilerURL
@@ -37,6 +41,8 @@ public struct IcarusDFTScanPatternReplayProvider: DFTScanPatternReplayProviding 
         self.artifactStore = artifactStore
         self.timeoutSeconds = timeoutSeconds
         self.terminationGraceSeconds = terminationGraceSeconds
+        self.maximumOutputByteCount = maximumOutputByteCount
+        self.cleanupTimeoutSeconds = cleanupTimeoutSeconds
     }
 
     public func replay(
@@ -141,6 +147,9 @@ public struct IcarusDFTScanPatternReplayProvider: DFTScanPatternReplayProviding 
             try removeWorkspace(workspace)
             return result
         } catch {
+            if case TimedProcessError.executionFailed(let failure) = error, failure.cleanupHandle != nil {
+                throw error
+            }
             do {
                 try removeWorkspace(workspace)
             } catch let cleanupError as DFTScanPatternReplayError {
@@ -210,11 +219,9 @@ public struct IcarusDFTScanPatternReplayProvider: DFTScanPatternReplayProviding 
             workspace: workspace
         )
         guard compilerInvocation.exitCode == 0 else {
-            throw DFTScanPatternReplayError.processFailed(
-                implementationID: compilerDescriptor.implementationID,
-                exitCode: compilerInvocation.exitCode,
-                standardError: compilerInvocation.standardError
-            )
+            throw DFTScanPatternReplayError.processExited(implementationID: compilerDescriptor.implementationID,
+                    output: DFTExternalToolOutput(standardOutput: compilerInvocation.standardOutputData,
+                        standardError: compilerInvocation.standardErrorData, exitCode: compilerInvocation.exitCode))
         }
         guard FileManager.default.fileExists(atPath: imageURL.path) else {
             throw DFTScanPatternReplayError.replayOutputInvalid(
@@ -228,8 +235,12 @@ public struct IcarusDFTScanPatternReplayProvider: DFTScanPatternReplayProviding 
             arguments: [imageURL.path],
             workspace: workspace
         )
-        guard goldenInvocation.exitCode == 0,
-              markerCount(
+        guard goldenInvocation.exitCode == 0 else {
+            throw DFTScanPatternReplayError.processExited(implementationID: simulatorDescriptor.implementationID,
+                output: DFTExternalToolOutput(standardOutput: goldenInvocation.standardOutputData,
+                    standardError: goldenInvocation.standardErrorData, exitCode: goldenInvocation.exitCode))
+        }
+        guard markerCount(
                   "DFT_REPLAY_GOLDEN_COMPLETE",
                   in: goldenInvocation.standardOutput
               ) == 1,
@@ -261,11 +272,9 @@ public struct IcarusDFTScanPatternReplayProvider: DFTScanPatternReplayProviding 
                 workspace: workspace
             )
             guard invocation.exitCode == 0 else {
-                throw DFTScanPatternReplayError.processFailed(
-                    implementationID: simulatorDescriptor.implementationID,
-                    exitCode: invocation.exitCode,
-                    standardError: invocation.standardError
-                )
+                throw DFTScanPatternReplayError.processExited(implementationID: simulatorDescriptor.implementationID,
+                    output: DFTExternalToolOutput(standardOutput: invocation.standardOutputData,
+                        standardError: invocation.standardErrorData, exitCode: invocation.exitCode))
             }
             let mismatchCount = try parseMismatchCount(
                 invocation.standardOutput,
@@ -636,19 +645,42 @@ public struct IcarusDFTScanPatternReplayProvider: DFTScanPatternReplayProviding 
         do {
             result = try await TimedProcessRunner(
                 timeoutSeconds: timeoutSeconds,
-                terminationGraceSeconds: terminationGraceSeconds
+                terminationGraceSeconds: terminationGraceSeconds,
+                maximumOutputByteCount: maximumOutputByteCount,
+                cleanupTimeoutSeconds: cleanupTimeoutSeconds
             ).run(
                 executableURL: executableURL,
                 arguments: arguments,
                 workingDirectory: workspace
             )
-        } catch {
-            try verifyExecutableUnchanged(
-                descriptor: descriptor,
-                executableURL: executableURL,
-                digestBefore: digestBefore
-            )
-            throw mapProcessError(error, descriptor: descriptor)
+        } catch let primaryError {
+            do {
+                try verifyExecutableUnchanged(descriptor: descriptor, executableURL: executableURL, digestBefore: digestBefore)
+            } catch let identityError {
+                var diagnostic = [
+                    "code": "DFT_REPLAY_FAILED_EXECUTABLE_IDENTITY",
+                    "implementationID": descriptor.implementationID,
+                    "message": String(describing: identityError),
+                    "observationPhase": "failure-observed",
+                    "terminalIdentityVerified": "false",
+                    "cleanupPending": "false",
+                ]
+                if case TimedProcessError.executionFailed(let failure) = primaryError,
+                   let owner = failure.cleanupHandle {
+                    diagnostic["cleanupPending"] = "true"
+                    diagnostic["processID"] = String(owner.processID)
+                    diagnostic["processGroupID"] = String(owner.processGroupID)
+                }
+                do {
+                    let data = try JSONEncoder().encode(diagnostic)
+                    FileHandle.standardError.write(data)
+                    FileHandle.standardError.write(Data("\n".utf8))
+                } catch {
+                    FileHandle.standardError.write(Data("DFT failure-side executable identity diagnostic encoding failed: \(error)\n".utf8))
+                }
+            }
+            // Never replace the primary cause, raw capture or pending owner.
+            throw primaryError
         }
         try verifyExecutableUnchanged(
             descriptor: descriptor,
@@ -659,8 +691,8 @@ public struct IcarusDFTScanPatternReplayProvider: DFTScanPatternReplayProviding 
             implementationID: descriptor.implementationID,
             arguments: arguments,
             exitCode: result.exitCode,
-            standardOutput: result.standardOutput,
-            standardError: result.standardError
+            standardOutputData: result.standardOutputData,
+            standardErrorData: result.standardErrorData
         )
     }
 
@@ -675,36 +707,6 @@ public struct IcarusDFTScanPatternReplayProvider: DFTScanPatternReplayProviding 
                 implementationID: descriptor.implementationID,
                 expected: digestBefore,
                 actual: digestAfter
-            )
-        }
-    }
-
-    private func mapProcessError(
-        _ error: any Error,
-        descriptor: DFTExternalToolDescriptor
-    ) -> DFTScanPatternReplayError {
-        guard let processError = error as? TimedProcessError else {
-            return .processLaunchFailed(
-                implementationID: descriptor.implementationID,
-                message: error.localizedDescription
-            )
-        }
-        switch processError {
-        case .timedOut(_, let timeoutSeconds, _, _):
-            return .processTimedOut(
-                implementationID: descriptor.implementationID,
-                timeoutSeconds: timeoutSeconds
-            )
-        case .cancelled:
-            return .processCancelled(
-                implementationID: descriptor.implementationID
-            )
-        case .launchFailed(_, let message),
-             .invalidConfiguration(let message),
-             .cancellationCheckFailed(_, let message, _, _):
-            return .processLaunchFailed(
-                implementationID: descriptor.implementationID,
-                message: message
             )
         }
     }
@@ -796,6 +798,8 @@ private struct DFTReplayInvocationEvidence: Sendable, Hashable, Codable {
     let implementationID: String
     let arguments: [String]
     let exitCode: Int32
-    let standardOutput: String
-    let standardError: String
+    let standardOutputData: Data
+    let standardErrorData: Data
+    var standardOutput: String { String(decoding: standardOutputData, as: UTF8.self) }
+    var standardError: String { String(decoding: standardErrorData, as: UTF8.self) }
 }

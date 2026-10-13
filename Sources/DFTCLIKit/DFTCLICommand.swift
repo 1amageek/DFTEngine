@@ -170,8 +170,14 @@ public struct DFTCLICommand: Sendable {
             constraintLoader: FileSystemDFTConstraintLoader(artifactReader: store),
             logicBISTCellMappingLoader: FileSystemDFTLogicBISTCellMappingLoader(
                 artifactReader: store
-            )
+            ),
+            memoryBISTCellMappingLoader: FileSystemDFTMemoryBISTCellMappingLoader(artifactReader: store)
         ).execute(request)
+        if result.status == .completed {
+            try await DFTResultSemanticVerifier(atpgVerifier: GateLevelATPGResultSemanticVerifier())
+                .validate(result, for: request, reading: store)
+        }
+        try await store.shutdown()
         try writeResult(
             try DFTArtifactJSONEncoder().encode(result),
             to: option("--result", in: arguments)
@@ -200,6 +206,8 @@ public struct DFTCLICommand: Sendable {
                 "--simulator-descriptor",
                 "--timeout-seconds",
                 "--termination-grace-seconds",
+                "--maximum-output-bytes",
+                "--cleanup-timeout-seconds",
                 "--result",
             ]
         )
@@ -218,6 +226,14 @@ public struct DFTCLICommand: Sendable {
         let request: DFTScanPatternReplayRequest = try decodeRequest(
             at: requestPath
         )
+        let outputBudgetText = try requiredOption("--maximum-output-bytes", in: arguments)
+        guard let outputBudget = UInt64(outputBudgetText), outputBudget > 0 else {
+            throw DFTCLIError.invalidNumericOption(name: "--maximum-output-bytes", value: outputBudgetText)
+        }
+        let cleanupText = try requiredOption("--cleanup-timeout-seconds", in: arguments)
+        guard let cleanupBudget = Double(cleanupText), cleanupBudget.isFinite, cleanupBudget > 0 else {
+            throw DFTCLIError.invalidNumericOption(name: "--cleanup-timeout-seconds", value: cleanupText)
+        }
         let projectRoot = URL(fileURLWithPath: outputDirectory)
         let store = try FileSystemDFTArtifactStore(rootURL: projectRoot)
         let result = try await IcarusDFTScanPatternReplayProvider(
@@ -236,7 +252,9 @@ public struct DFTCLICommand: Sendable {
                 "--termination-grace-seconds",
                 in: arguments,
                 default: 2
-            )
+            ),
+            maximumOutputByteCount: outputBudget,
+            cleanupTimeoutSeconds: cleanupBudget
         ).replay(request)
         try writeResult(
             try DFTArtifactJSONEncoder().encode(result),
@@ -383,6 +401,7 @@ public struct DFTCLICommand: Sendable {
         [--timeout-seconds <seconds>] [--termination-grace-seconds <seconds>]
         [--result <result.json>]
 
+    Replay requires --maximum-output-bytes and --cleanup-timeout-seconds.
     Execute emits a DFT result and uses exit code 2 for blocked execution.
     Pattern conversion validates the neutral execution plan before serialization.
     Replay verifies retained input and executable identities before execution.

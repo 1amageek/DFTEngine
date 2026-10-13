@@ -1,4 +1,5 @@
 import Foundation
+import DFTCore
 
 public enum DFTScanPatternReplayError: Error, LocalizedError, Sendable, Hashable {
     case invalidRequest(String)
@@ -11,13 +12,18 @@ public enum DFTScanPatternReplayError: Error, LocalizedError, Sendable, Hashable
         expected: String,
         actual: String
     )
+    @available(*, deprecated, message: "Use processExited to preserve raw process output")
     case processFailed(
         implementationID: String,
         exitCode: Int32,
         standardError: String
     )
+    case processExited(implementationID: String, output: DFTExternalToolOutput)
+    @available(*, deprecated, message: "Lower TimedProcessError now propagates without discarding cleanup ownership")
     case processLaunchFailed(implementationID: String, message: String)
+    @available(*, deprecated, message: "Lower TimedProcessError preserves the original failure")
     case processTimedOut(implementationID: String, timeoutSeconds: Double)
+    @available(*, deprecated, message: "Lower TimedProcessError preserves the original failure")
     case processCancelled(implementationID: String)
     case goldenReplayMismatch(String)
     case replayOutputInvalid(String)
@@ -49,6 +55,8 @@ public enum DFTScanPatternReplayError: Error, LocalizedError, Sendable, Hashable
             let standardError
         ):
             return "DFT replay implementation \(implementationID) exited with code \(exitCode): \(standardError)"
+        case .processExited(let implementationID, let output):
+            return "DFT replay implementation \(implementationID) exited with code \(output.exitCode): \(String(decoding: output.standardError, as: UTF8.self))"
         case .processLaunchFailed(let implementationID, let message):
             return "DFT replay implementation \(implementationID) failed to launch: \(message)"
         case .processTimedOut(let implementationID, let timeoutSeconds):

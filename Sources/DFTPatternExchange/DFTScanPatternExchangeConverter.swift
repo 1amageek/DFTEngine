@@ -181,8 +181,9 @@ public struct DFTScanPatternExchangeConverter:
                             return "1"
                         }
                         if let bits = loadBitsByInput[signal] {
-                            guard index < bits.count else { return "0" }
-                            return bits[index] == 49 ? "1" : "0"
+                            let bitIndex = index - (shiftCount - bits.count)
+                            guard bitIndex >= 0 else { return "0" }
+                            return bits[bitIndex] == 49 ? "1" : "0"
                         }
                         return pattern.capture.primaryInputs[signal] == true
                             ? "1"

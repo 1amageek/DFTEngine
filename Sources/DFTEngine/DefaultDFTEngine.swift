@@ -42,7 +42,9 @@ public struct DefaultDFTEngine: DFTEngineExecuting {
         timingLibraryLoader: any DFTTimingLibraryLoading,
         constraintLoader: any DFTConstraintLoading,
         logicBISTCellMappingLoader: any DFTLogicBISTCellMappingLoading =
-            UnavailableDFTLogicBISTCellMappingLoader()
+            UnavailableDFTLogicBISTCellMappingLoader(),
+        memoryBISTCellMappingLoader: any DFTMemoryBISTCellMappingLoading =
+            UnavailableDFTMemoryBISTCellMappingLoader()
     ) {
         self.init(
             scanInsertion: DeterministicScanInsertionEngine(
@@ -63,7 +65,8 @@ public struct DefaultDFTEngine: DFTEngineExecuting {
                 artifactStore: artifactStore,
                 designLoader: designLoader,
                 constraintLoader: constraintLoader,
-                logicBISTCellMappingLoader: logicBISTCellMappingLoader
+                logicBISTCellMappingLoader: logicBISTCellMappingLoader,
+                memoryBISTCellMappingLoader: memoryBISTCellMappingLoader
             )
         )
     }

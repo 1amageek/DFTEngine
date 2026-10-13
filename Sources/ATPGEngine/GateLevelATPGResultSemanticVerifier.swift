@@ -7,6 +7,7 @@ public struct GateLevelATPGResultSemanticVerifier: DFTATPGResultSemanticVerifyin
     public let sequentialSimulator: any GateLevelSequentialSimulating
     public let transitionSimulator: any GateLevelTransitionSimulating
     public let faultExtractor: any DFTFaultExtracting
+    public let processFaultPatternVerifier: (any DFTProcessFaultPatternVerifying)?
 
     public init(
         combinationalSimulator: any GateLevelSimulating =
@@ -15,12 +16,14 @@ public struct GateLevelATPGResultSemanticVerifier: DFTATPGResultSemanticVerifyin
             GateLevelSequentialSimulator(),
         transitionSimulator: any GateLevelTransitionSimulating =
             GateLevelTransitionSimulator(),
-        faultExtractor: any DFTFaultExtracting = GateLevelFaultExtractor()
+        faultExtractor: any DFTFaultExtracting = GateLevelFaultExtractor(),
+        processFaultPatternVerifier: (any DFTProcessFaultPatternVerifying)? = nil
     ) {
         self.combinationalSimulator = combinationalSimulator
         self.sequentialSimulator = sequentialSimulator
         self.transitionSimulator = transitionSimulator
         self.faultExtractor = faultExtractor
+        self.processFaultPatternVerifier = processFaultPatternVerifier
     }
 
     public func validate(
@@ -42,6 +45,8 @@ public struct GateLevelATPGResultSemanticVerifier: DFTATPGResultSemanticVerifyin
         design: LogicDesignSnapshot,
         scanImplementation: DFTScanImplementation?
     ) async throws {
+        do { try DFTResultValidator().validate(result, for: request) }
+        catch { throw mismatch("ATPG result admission failed: \(error)") }
         guard let configuration = request.atpgConfiguration,
               let patternSet = result.payload.patterns,
               let evidence = result.payload.coverageEvidence else {
@@ -90,6 +95,28 @@ public struct GateLevelATPGResultSemanticVerifier: DFTATPGResultSemanticVerifyin
                     "realized-scan ATPG replay requires implementation and execution-plan evidence"
                 )
             }
+            guard let implementation = scanImplementation,
+                  let architecture = request.scanArchitecture,
+                  let module = design.gate?.modules.first(where: { $0.name == design.gate?.topModuleName }),
+                  architecture.clocks.count == 1, let clock = architecture.clocks.first,
+                  architecture.compression?.enabled != true else {
+                throw mismatch("realized scan requires the retained uncompressed single-clock architecture")
+            }
+            let period = clock.periodNanoseconds * 1_000
+            guard period.isFinite, period > 1, period <= Double(Int64.max),
+                  plan.clockPeriodPicoseconds == UInt64(period.rounded()) else {
+                throw mismatch("scan execution period differs from the retained clock")
+            }
+            let replay = RealizedScanPatternSimulator()
+            do {
+                try replay.validate(implementation, architecture: architecture, snapshot: design,
+                    module: module, configuration: configuration)
+                guard plan.clockSignal == (try replay.realizedClockPortName(implementation: implementation, module: module)) else {
+                    throw mismatch("scan execution clock differs from the exact realized clock")
+                }
+            } catch {
+                throw mismatch("realized scan admission failed: \(error)")
+            }
             scanExecutionsByID = Dictionary(
                 uniqueKeysWithValues: plan.patterns.map { ($0.id, $0) }
             )
@@ -119,8 +146,9 @@ public struct GateLevelATPGResultSemanticVerifier: DFTATPGResultSemanticVerifyin
                     configuration: configuration
                 )
             } else {
-                try replay(
-                    fault: fault,
+                try await replay(
+                    request: request,
+                    outcome: outcome,                    fault: fault,
                     pattern: pattern,
                     design: design,
                     configuration: configuration
@@ -152,68 +180,49 @@ public struct GateLevelATPGResultSemanticVerifier: DFTATPGResultSemanticVerifyin
                 "scan execution \(execution.id) does not cover every realized chain exactly once"
             )
         }
-        var initialState: [String: Bool] = [:]
         for stimulus in execution.chains {
             guard let realized = realizedByID[stimulus.chainID],
                   realized.scanInSignal == stimulus.scanInSignal,
                   realized.scanOutSignal == stimulus.scanOutSignal,
-                  realized.elements.map(\.outputNetID)
-                    == stimulus.elementOutputNetIDs else {
-                throw mismatch(
-                    "scan execution \(execution.id) is detached from chain \(stimulus.chainID)"
-                )
-            }
-            let serialBits = Array(stimulus.loadBits)
-            for (index, outputNetID) in stimulus.elementOutputNetIDs
-                .reversed()
-                .enumerated() {
-                initialState[outputNetID] = serialBits[index] == "1"
+                  realized.elements.map(\.outputNetID) == stimulus.elementOutputNetIDs else {
+                throw mismatch("scan execution \(execution.id) is detached from chain \(stimulus.chainID)")
             }
         }
-        let good = try sequentialSimulator.simulate(
-            snapshot: design,
-            inputCycles: [execution.capture.primaryInputs],
-            initialState: initialState,
-            fault: nil,
-            sequentialContracts: configuration.sequentialCellContracts
-        )
-        let faulty = try sequentialSimulator.simulate(
-            snapshot: design,
-            inputCycles: [execution.capture.primaryInputs],
-            initialState: initialState,
-            fault: fault,
-            sequentialContracts: configuration.sequentialCellContracts
-        )
-        guard good.observedValues.last
-                == execution.capture.expectedPrimaryOutputs else {
-            throw mismatch(
-                "scan execution \(execution.id) retained incorrect primary-output expectations"
-            )
+        guard let module = design.gate?.modules.first(where: { $0.name == design.gate?.topModuleName }) else {
+            throw mismatch("the retained top module is missing")
         }
-        for stimulus in execution.chains {
-            let actualUnload = stimulus.elementOutputNetIDs.reversed().map {
-                good.finalState[$0] == true ? "1" : "0"
-            }.joined()
-            guard actualUnload == stimulus.expectedUnloadBits else {
-                throw mismatch(
-                    "scan execution \(execution.id) retained incorrect unload expectations"
-                )
-            }
+        let replay = RealizedScanPatternSimulator()
+        let clock = try replay.realizedClockPortName(implementation: implementation, module: module)
+        let loads = Dictionary(uniqueKeysWithValues: execution.chains.map { ($0.chainID, $0.loadBits) })
+        let good: (capture: [String: Bool], unload: [String: String])
+        let faulty: (capture: [String: Bool], unload: [String: String])
+        do {
+            good = try replay.simulate(snapshot: design, implementation: implementation, clockSignal: clock,
+                loadBits: loads, primaryInputs: execution.capture.primaryInputs, fault: nil,
+                configuration: configuration, simulator: sequentialSimulator)
+            faulty = try replay.simulate(snapshot: design, implementation: implementation, clockSignal: clock,
+                loadBits: loads, primaryInputs: execution.capture.primaryInputs, fault: fault,
+                configuration: configuration, simulator: sequentialSimulator)
+        } catch {
+            throw mismatch("serial execution failed: \(error)")
         }
-        guard good.observedValues != faulty.observedValues
-                || good.finalState != faulty.finalState else {
-            throw mismatch(
-                "scan execution \(execution.id) does not detect fault \(fault.id)"
-            )
+        guard good.capture == execution.capture.expectedPrimaryOutputs,
+              execution.chains.allSatisfy({ good.unload[$0.chainID] == $0.expectedUnloadBits }) else {
+            throw mismatch("scan execution \(execution.id) retained incorrect serial expectations")
+        }
+        guard good.capture != faulty.capture || good.unload != faulty.unload else {
+            throw mismatch("scan execution \(execution.id) does not observably detect fault \(fault.id)")
         }
     }
 
     private func replay(
+        request: DFTRequest,
+        outcome: DFTFaultOutcome,
         fault: DFTFault,
         pattern: DFTTestPattern,
         design: LogicDesignSnapshot,
         configuration: DFTATPGConfiguration
-    ) throws {
+    ) async throws {
         guard let gate = design.gate,
               let module = gate.modules.first(where: { $0.name == gate.topModuleName }) else {
             throw mismatch("the ATPG design has no canonical top gate module")
@@ -314,9 +323,20 @@ public struct GateLevelATPGResultSemanticVerifier: DFTATPGResultSemanticVerifyin
                 )
             }
         case .processSpecific:
-            throw mismatch(
-                "fault \(fault.id) uses \(fault.family.rawValue) semantics without an independent replay verifier"
-            )
+            guard let verifier = processFaultPatternVerifier,
+                  let modelID = outcome.modelID, let timing = outcome.processCaptureTiming,
+                  let replayResult = outcome.processModelResult,
+                  replayResult.status == .detected, replayResult.modelID == modelID,
+                  replayResult.patternBits == pattern.bits, replayResult.captureTiming == timing,
+                  verifier.verifierID == outcome.verificationID,
+                  verifier.verifierID != modelID else {
+                throw mismatch("process fault \(fault.id) has no matching injected independent verifier")
+            }
+            try DFTProcessCaptureTimingValidator().validate(timing, architecture: request.scanArchitecture)
+            guard try await verifier.validate(result: replayResult, fault: fault,
+                request: request, configuration: configuration) else {
+                throw mismatch("independent replay rejected process fault \(fault.id)")
+            }
         }
     }
 

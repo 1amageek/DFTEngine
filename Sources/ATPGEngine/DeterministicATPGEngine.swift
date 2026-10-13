@@ -836,6 +836,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             modelID: modelResult.modelID,
                             verificationID: processFaultPatternVerifier.verifierID,
                             processCaptureTiming: captureTiming,
+                            processModelResult: modelResult,
                             reason: "detected by process fault model \(modelResult.modelID): \(modelResult.reason)"
                         ))
                     case .untestable:

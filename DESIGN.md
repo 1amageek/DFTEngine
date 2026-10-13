@@ -71,6 +71,78 @@ functional-mode equivalence, hosted replay qualification, and
 ToolQualification remain separate evidence producers. See
 `docs/adr/0001-production-dft-provider.md`.
 
+## Realized Scan and Independent Replay Contract
+
+[ATPGEngine](Sources/ATPGEngine/DESIGN.md) owns bounded search and replay;
+its [RealizedScan](Sources/ATPGEngine/RealizedScan/DESIGN.md) child owns serial cycles.
+
+ATPG owns bounded search and serial pattern execution. DFTCore owns retained
+artifact admission; it independently loads the exact process-bound cell manifest
+and Liberty timing library before reconstructing sequential replay contracts.
+Inline contracts cannot override a supplied library. The original request remains
+the execution identity; reconstructed contracts are local verifier inputs.
+
+```text
+realized chain / cell library / architecture
+    -> serial load with scan enable asserted
+    -> functional capture on the exact rising clock
+    -> serial unload with observable scan-output comparisons
+    -> retained JSON plan -> STIL cycles -> optional independent process replay
+```
+
+Serial execution drives low/high clock levels for every cycle and observes outputs
+before the rising update, matching the existing STIL compare event. Unequal chains
+are loaded with leading zero padding; unload comparisons end at each chain's
+length. Search and replay apply a fault throughout load, capture and unload.
+Neither path installs the desired scan state directly or treats an internal state
+difference as detection. Replay binds clock signal, representable integer period,
+chain order, controls and cell pin/net connectivity to exact retained inputs.
+Unsupported compression, multiple clocks, non-rising cells and oversized exhaustive
+spaces retain their existing typed refusal contracts. Work is bounded by the
+configured exhaustive bits, fault count, pattern count and realized chain lengths;
+each candidate and replay boundary checks cancellation.
+
+Process-specific detected results require a real injected
+DFTProcessFaultPatternVerifying implementation at independent semantic replay.
+The verifier identity must match the retained outcome and differ from its model;
+the verifier is executed again against the exact retained DFTProcessFaultModelResult,
+pattern and capture timing, including the original model reason. Completed
+process-specific outcomes without that original value are refused.
+Decoded identities alone cannot authorize completion. Existing custom
+DFTATPGResultSemanticVerifying injection remains supported.
+
+DefaultDFTEngine and the actual CLI supply the existing memory mapping loader to
+the memory-BIST backend. BIST completion establishes canonical structural
+transformation, not behavioral macro qualification. Host adoption uses the same
+public loader injection contract. Artifact owners explicitly close read sessions;
+stores remain actor-isolated and immutable/idempotent.
+
+Tests must reject wrong clock/period, incorrect serial expectation, changed chain
+connectivity and absent/rejecting process verifier, and execute library-derived
+reset/set replay plus both logic and memory BIST through the actual CLI. Valid
+zero-hold Liberty fixtures contain an explicit hold table; omitted hold data is
+unmeasured and never synthesized into a measurement. Stage III evidence is
+separate from process qualification and genuine release authorization.
+
+### Host Process Adoption
+
+ProcessDFTExternalToolRunner and the Icarus replay provider require caller-owned
+maximumOutputByteCount and cleanupTimeoutSeconds. The actual replay CLI requires
+the corresponding flags. Successful and failed capture preserves raw bytes;
+lower TimedProcessError remains typed with its primary cause and any live cleanup
+handle. A failed process never produces completed domain evidence. Library callers
+retain that handle for explicit joined close. The terminal CLI follows the
+[Timing oracle ownership contract](../TimingEngine/Sources/OpenSTAOracleAdapter/OpenSTAOracleAdapter.swift):
+it retains and retries the handle using its validated cleanup budget, emits
+cleanup-pending observations, and exits only after cleanup confirmation. This OS
+failure state cannot promise bounded CLI termination. Invocation-owned temporary
+files are not removed while cleanup is pending.
+Every Icarus invocation rechecks executable identity on both success and failure.
+Failure-side identity drift or read failure emits a separate structured stderr
+diagnostic and leaves the original typed process failure, bytes and live owner
+unchanged. With pending cleanup, this is a failure-time observation, not evidence
+that terminal executable identity has been verified after process shutdown.
+
 ## Trust model
 
 Kernel availability, corpus validation, oracle correlation, process-scoped qualification and release approval are distinct states. The package reports capability and evidence; Xcircuite and ToolQualification apply flow policy.

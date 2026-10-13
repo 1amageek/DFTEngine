@@ -14,6 +14,7 @@ import PDKCore
 import ScanInsertion
 import Testing
 import TimingCore
+import SignoffToolSupport
 
 @Suite("DFTEngine implementation")
 struct DFTEngineImplementationTests {
@@ -103,8 +104,8 @@ struct DFTEngineImplementationTests {
     @Test("realized scan ATPG emits replayable load capture and unload evidence")
     func realizedScanATPG() async throws {
         let store = InMemoryDFTArtifactStore()
-        var sourceSnapshot = makeGateSnapshot(sequentialCellCount: 2)
-        for index in 0..<2 {
+        var sourceSnapshot = makeGateSnapshot(sequentialCellCount: 3)
+        for index in 0..<3 {
             sourceSnapshot.gate?.modules[0].ports.append(
                 RTLPort(
                     id: "port-d-\(index)",
@@ -138,7 +139,7 @@ struct DFTEngineImplementationTests {
                     id: "core",
                     clockID: "clk",
                     chainCount: 2,
-                    estimatedElementCount: 2
+                    estimatedElementCount: 3
                 )
             ],
             scanEnableSignal: "scan_en",
@@ -271,12 +272,40 @@ struct DFTEngineImplementationTests {
                 name: "missing_scan_input"
             )
         }
-        try await GateLevelATPGResultSemanticVerifier().validate(
+        let recordingSimulator = RecordingScanSequentialSimulator()
+        try await GateLevelATPGResultSemanticVerifier(sequentialSimulator: recordingSimulator).validate(
             result,
             for: atpgRequest,
             design: transformedSnapshot,
             scanImplementation: implementation
         )
+
+        #expect(recordingSimulator.serialExecutionCount > 0)
+        #expect(!recordingSimulator.installedState)
+
+        for changeClock in [false, true] {
+            var wrongTimingPayload = result.payload
+            if changeClock {
+                wrongTimingPayload.scanPatternExecutionPlan?.clockSignal = "d0"
+                if let count = wrongTimingPayload.scanPatternExecutionPlan?.patterns.count {
+                    for index in 0..<count {
+                        wrongTimingPayload.scanPatternExecutionPlan?.patterns[index].capture.primaryInputs["d0"] = true
+                    }
+                }
+            } else {
+                wrongTimingPayload.scanPatternExecutionPlan?.clockPeriodPicoseconds = 9_999
+            }
+            let wrongTiming = try replacing(result, payload: wrongTimingPayload)
+            try DFTResultValidator().validate(wrongTiming, for: atpgRequest)
+            await #expect(throws: DFTResultSemanticValidationError.self) {
+                try await GateLevelATPGResultSemanticVerifier().validate(
+                    wrongTiming,
+                    for: atpgRequest,
+                    design: transformedSnapshot,
+                    scanImplementation: implementation
+                )
+            }
+        }
 
         var tamperedPayload = result.payload
         let retainedUnload = try #require(
@@ -285,7 +314,7 @@ struct DFTEngineImplementationTests {
         )
         tamperedPayload.scanPatternExecutionPlan?
             .patterns[0].chains[0].expectedUnloadBits =
-                retainedUnload == "0" ? "1" : "0"
+                (retainedUnload.first == "0" ? "1" : "0") + retainedUnload.dropFirst()
         let tampered = try replacing(result, payload: tamperedPayload)
         await #expect(throws: DFTResultSemanticValidationError.self) {
             try await GateLevelATPGResultSemanticVerifier().validate(
@@ -1274,6 +1303,21 @@ struct DFTEngineImplementationTests {
         )
         #expect(result.payload.evidenceProvenance.status == .smokeObserved)
         #expect(result.dftDiagnostics.contains { $0.code == "DFT_ATPG_COMPLETED" })
+        let design = makeCombinationalSnapshot()
+        await #expect(throws: DFTResultSemanticValidationError.self) {
+            try await GateLevelATPGResultSemanticVerifier().validate(result, for: request, design: design)
+        }
+        let verifier = RecordingProcessFaultPatternVerifier()
+        try await GateLevelATPGResultSemanticVerifier(processFaultPatternVerifier: verifier).validate(
+            result, for: request, design: design)
+        #expect(await verifier.callCount == 1)
+        let rejecting = RecordingProcessFaultPatternVerifier(accepts: false)
+        await #expect(throws: DFTResultSemanticValidationError.self) {
+            try await GateLevelATPGResultSemanticVerifier(processFaultPatternVerifier: rejecting).validate(
+                result, for: request, design: design)
+        }
+        #expect(await rejecting.callCount == 1)
+
     }
 
     @Test("process-specific ATPG rejects model self-approval")
@@ -1789,6 +1833,158 @@ struct DFTEngineImplementationTests {
         }
     }
 
+    @Test("retained library replay and default memory BIST produce actual CLI inputs", .timeLimit(.minutes(1)))
+    func retainedLibraryReplayAndCLIFixtures() async throws {
+        let preservedRoot = ProcessInfo.processInfo.environment["DFT11D_FIXTURE_ROOT"]
+        let root = preservedRoot.map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.temporaryDirectory.appending(path: "dft-retained-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            if preservedRoot == nil {
+                do { try FileManager.default.removeItem(at: root) } catch { Issue.record(error) }
+            }
+        }
+        let fixture = try #require(Bundle.module.url(forResource: "scan-request", withExtension: "json", subdirectory: "Fixtures"))
+        let fixtureRoot = fixture.deletingLastPathComponent()
+        for name in ["pdk.json", "constraints.sdc", "cell-library.json", "cell-timing.lib", "design.json"] {
+            try FileManager.default.copyItem(at: fixtureRoot.appending(path: name), to: root.appending(path: name))
+        }
+        var request = try JSONDecoder().decode(DFTRequest.self, from: Data(contentsOf: fixture))
+        let store = try FileSystemDFTArtifactStore(rootURL: root)
+        func input(_ data: Data, name: String, kind: ArtifactKind, format: ArtifactFormat) throws -> DFTArtifactBinding {
+            try data.write(to: root.appending(path: name), options: .withoutOverwriting)
+            return testArtifactBinding(artifactID: name, path: name, kind: kind, format: format,
+                sha256: try SHA256ContentDigester().digest(data: data).hexadecimalValue,
+                byteCount: Int64(data.count), role: .input)
+        }
+        func saveCLI(_ request: DFTRequest, name: String) throws {
+            var cli = request
+            cli.runID = "cli-\(name)"
+            try DFTArtifactJSONEncoder().encode(cli).write(to: root.appending(path: "\(name)-request.json"), options: .withoutOverwriting)
+        }
+        var serialRequest = request
+        var serialSource = makeGateSnapshot(sequentialCellCount: 3)
+        for index in 0..<3 {
+            serialSource.gate?.modules[0].ports.append(RTLPort(id: "port-d-\(index)", name: "d\(index)", direction: .input))
+            serialSource.gate?.modules[0].portBindings.append(GatePortBinding(portID: "port-d-\(index)", netID: "d-\(index)"))
+        }
+        let serialSourceBinding = try input(LogicDesignSnapshotCodec.encode(serialSource), name: "serial-source.json", kind: .netlist, format: .json)
+        serialRequest.runID = "api-serial-scan"
+        serialRequest.design = LogicDesignReference(artifact: serialSourceBinding.reference, topDesignName: "top",
+            designDigest: try LogicDesignSnapshotCodec.digest(serialSource))
+        serialRequest.inputBindings = serialRequest.inputBindings.filter { $0.reference != request.design.artifact } + [serialSourceBinding]
+        serialRequest.scanArchitecture?.domains[0].chainCount = 2
+        serialRequest.scanArchitecture?.domains[0].estimatedElementCount = 3
+        serialRequest.inputs = serialRequest.executionInputArtifacts
+        let serialEngine = DefaultDFTEngine(artifactStore: store,
+            designLoader: FileSystemDFTDesignLoader(artifactReader: store),
+            cellLibraryLoader: FileSystemDFTCellLibraryLoader(artifactReader: store),
+            timingLibraryLoader: FileSystemDFTTimingLibraryLoader(artifactReader: store),
+            constraintLoader: FileSystemDFTConstraintLoader(artifactReader: store))
+        let scanResult = try await serialEngine.execute(serialRequest)
+        #expect(scanResult.status == .completed, "\(scanResult.dftDiagnostics)")
+        try await DFTResultSemanticVerifier().validate(scanResult, for: serialRequest, reading: store)
+        try saveCLI(serialRequest, name: "serial-scan")
+        serialRequest.runID = "api-serial-atpg"
+        serialRequest.operation = .atpg
+        serialRequest.insertionPolicy = nil
+        serialRequest.design = try #require(scanResult.payload.transformedDesign)
+        let scanBinding = try #require(scanResult.artifactBindings.first { $0.logicalID == "dft-scan-implementation" })
+        serialRequest.scanImplementation = DFTScanImplementationReference(artifact: scanBinding.reference,
+            transformedDesignDigest: serialRequest.design.designDigest)
+        serialRequest.inputBindings = deduplicatedBindings(serialRequest.inputBindings + scanResult.artifactBindings)
+        serialRequest.atpgConfiguration = DFTATPGConfiguration(patternLength: 16, faultSource: .gateLevel, maximumExhaustiveInputCount: 8)
+        serialRequest.inputs = serialRequest.executionInputArtifacts
+        let serialResult = try await serialEngine.execute(serialRequest)
+        #expect(serialResult.status == .completed, "\(serialResult.dftDiagnostics)")
+        try await DFTResultSemanticVerifier(atpgVerifier: GateLevelATPGResultSemanticVerifier()).validate(serialResult, for: serialRequest, reading: store)
+        try saveCLI(serialRequest, name: "serial-atpg")
+        let serialPlan = try #require(serialResult.payload.scanPatternExecutionPlan)
+        let program = try DFTScanPatternExchangeConverter().program(from: serialPlan, name: "retained_unequal_scan")
+        #expect(try STILPatternCodec().decode(STILPatternCodec().encode(program)) == program)
+        let source = makeControlledSequentialSnapshot()
+        let design = try input(LogicDesignSnapshotCodec.encode(source), name: "controlled.json", kind: .netlist, format: .json)
+        var manifest = makeCellLibraryManifest()
+        manifest.processID = request.pdk.processID
+        manifest.pdkDigest = request.pdk.digest
+        manifest.bindings[0].functionalCellType = "DFFRS"
+        manifest.bindings[0].scanCellType = "SDFFRS"
+        manifest.bindings[0].resetPinNames = ["RESET_N"]
+        manifest.bindings[0].resetPolarity = .activeLow
+        manifest.bindings[0].setPinNames = ["SET"]
+        let library = try input(DFTCellLibraryManifestCodec.encode(manifest), name: "controlled-library.json", kind: .technology, format: .json)
+        let timingSource = try String(contentsOf: fixtureRoot.appending(path: "cell-timing.lib"), encoding: .utf8)
+            .replacingOccurrences(of: "cell (SDFF)", with: "cell (SDFFRS)")
+            .replacingOccurrences(of: "    pin (SI)", with: "    pin (RESET_N) { direction : input; }\n    pin (SET) { direction : input; }\n    pin (SI)")
+        let timing = try input(Data(timingSource.utf8), name: "controlled-timing.lib", kind: .technology, format: .liberty)
+        request.runID = "api-library-atpg"
+        request.operation = .atpg
+        request.insertionPolicy = nil
+        request.design = LogicDesignReference(artifact: design.reference, topDesignName: "top", designDigest: try LogicDesignSnapshotCodec.digest(source))
+        request.cellLibrary = DFTCellLibraryReference(artifact: library.reference, processID: manifest.processID,
+            version: manifest.version, manifestDigest: try DFTCellLibraryManifestCodec.digest(manifest), timingLibraryArtifact: timing.reference)
+        request.inputBindings = request.inputBindings.filter {
+            $0.reference == request.pdk.manifest || request.constraints.artifacts.contains($0.reference)
+        } + [design, library, timing]
+        request.atpgConfiguration = DFTATPGConfiguration(patternLength: 8, faultSource: .gateLevel,
+            maximumExhaustiveInputCount: 8, maximumSequentialCycleCount: 2)
+        request.inputs = request.executionInputArtifacts
+        #expect(request.atpgConfiguration?.sequentialCellContracts.isEmpty == true)
+        let engine = DefaultDFTEngine(artifactStore: store,
+            designLoader: FileSystemDFTDesignLoader(artifactReader: store),
+            cellLibraryLoader: FileSystemDFTCellLibraryLoader(artifactReader: store),
+            timingLibraryLoader: FileSystemDFTTimingLibraryLoader(artifactReader: store),
+            constraintLoader: FileSystemDFTConstraintLoader(artifactReader: store),
+            memoryBISTCellMappingLoader: FileSystemDFTMemoryBISTCellMappingLoader(artifactReader: store))
+        let result = try await engine.execute(request)
+        #expect(result.status == .completed, "\(result.dftDiagnostics)")
+        try await DFTResultSemanticVerifier(atpgVerifier: GateLevelATPGResultSemanticVerifier()).validate(result, for: request, reading: store)
+        await #expect(throws: DFTResultSemanticValidationError.self) {
+            try await DFTResultSemanticVerifier(atpgVerifier: GateLevelATPGResultSemanticVerifier()).validate(result, for: request,
+                reading: TamperedDFTArtifactReader(base: store, tamperedArtifact: library.reference))
+        }
+        try saveCLI(request, name: "library-atpg")
+
+        let memory = makeMemorySnapshot()
+        let memoryDesign = try input(LogicDesignSnapshotCodec.encode(memory), name: "memory.json", kind: .netlist, format: .json)
+        let memoryManifest = DFTMemoryBISTCellMappingManifest(processID: request.pdk.processID, pdkDigest: request.pdk.digest,
+            controllerCellType: "MBIST_CONTROLLER", inputMuxCellType: "MBIST_INPUT_MUX", responseCompactorCellType: "MBIST_COMPACTOR",
+            signatureRegisterCellType: "MBIST_SIGNATURE", supportedMacroTypes: ["SRAM"], supportedAlgorithmIDs: ["march-c"])
+        let memoryMapping = try input(DFTArtifactJSONEncoder().encode(memoryManifest), name: "memory-mapping.json", kind: .technology, format: .json)
+        request.runID = "api-memory-bist"
+        request.operation = .bist
+        request.atpgConfiguration = nil
+        request.cellLibrary = nil
+        request.design = LogicDesignReference(artifact: memoryDesign.reference, topDesignName: "top", designDigest: try LogicDesignSnapshotCodec.digest(memory))
+        request.bistConfiguration = DFTBISTConfiguration(name: "mbist", kind: .memory, controllerCellName: "MBIST_CONTROLLER",
+            targetInstances: ["u_mem"], patternCount: 8, signatureRegisterName: "mbist_signature", testModeSignal: "test_mode",
+            memoryBindings: [DFTMemoryBISTBinding(instanceName: "u_mem", macroType: "SRAM", clockPinName: "CLK", enablePinName: "CE",
+                writeEnablePinName: "WE", addressPinNames: ["A0"], dataInputPinNames: ["DI0"], dataOutputPinNames: ["DO0"], algorithmID: "march-c")],
+            memoryCellMapping: DFTMemoryBISTCellMapping(artifact: memoryMapping.reference, processID: memoryManifest.processID,
+                pdkDigest: memoryManifest.pdkDigest, controllerCellType: memoryManifest.controllerCellType,
+                inputMuxCellType: memoryManifest.inputMuxCellType, responseCompactorCellType: memoryManifest.responseCompactorCellType,
+                signatureRegisterCellType: memoryManifest.signatureRegisterCellType, supportedMacroTypes: memoryManifest.supportedMacroTypes,
+                supportedAlgorithmIDs: memoryManifest.supportedAlgorithmIDs))
+        request.inputBindings = request.inputBindings.filter {
+            $0.reference == request.pdk.manifest || request.constraints.artifacts.contains($0.reference)
+        } + [memoryDesign, memoryMapping]
+        request.inputs = request.executionInputArtifacts
+        let memoryResult = try await engine.execute(request)
+        #expect(memoryResult.status == .completed, "\(memoryResult.dftDiagnostics)")
+        try await DFTResultSemanticVerifier().validate(memoryResult, for: request, reading: store)
+        try saveCLI(request, name: "memory-bist")
+        var missing = request
+        missing.runID = "api-memory-missing"
+        let blocked = try await DefaultDFTEngine(artifactStore: store,
+            designLoader: FileSystemDFTDesignLoader(artifactReader: store),
+            cellLibraryLoader: FileSystemDFTCellLibraryLoader(artifactReader: store),
+            timingLibraryLoader: FileSystemDFTTimingLibraryLoader(artifactReader: store),
+            constraintLoader: FileSystemDFTConstraintLoader(artifactReader: store)).execute(missing)
+        #expect(blocked.status == .blocked)
+        #expect(blocked.dftDiagnostics.contains { $0.code == "DFT_BIST_MEMORY_CELL_MAPPING_LOAD_FAILED" })
+        try await store.shutdown()
+    }
+
     @Test("DFT result directly exposes stable Foundation evidence")
     func resultPreservesFoundationArtifactIdentity() throws {
         let artifactBinding = testArtifactBinding(
@@ -1936,10 +2132,36 @@ struct DFTEngineImplementationTests {
             ),
             executableURL: shellURL,
             arguments: ["-c", "cat \"$1\"", "fixture", "{request}"],
-            timeoutSeconds: 5
+            timeoutSeconds: 5,
+            maximumOutputByteCount: 1_048_576,
+            cleanupTimeoutSeconds: 2
         )
         let response = try await runner.run(requestData: Data("{\"request\":true}".utf8))
         #expect(String(decoding: response, as: UTF8.self) == "{\"request\":true}")
+        func rawRunner(script: String, budget: UInt64) -> ProcessDFTExternalToolRunner {
+            ProcessDFTExternalToolRunner(descriptor: runner.descriptor, executableURL: shellURL,
+                arguments: ["-c", script, "fixture", "{request}"], timeoutSeconds: 1,
+                maximumOutputByteCount: budget, cleanupTimeoutSeconds: 2)
+        }
+        let raw = try await rawRunner(script: "printf '\\377'", budget: 1).run(requestData: Data())
+        #expect(raw == Data([255]))
+        do {
+            _ = try await rawRunner(script: "printf 'AB'", budget: 1).run(requestData: Data())
+            Issue.record("Output overflow cannot become successful DFT response bytes")
+        } catch let error as TimedProcessError {
+            guard case .executionFailed(let failure) = error else { throw error }
+            #expect(failure.cause == .outputLimitExceeded(maximumByteCount: 1))
+            if let cleanup = failure.cleanupHandle { try await cleanup.close(timeoutSeconds: 2) }
+        }
+        do {
+            _ = try await rawRunner(script: "printf '\\377'; printf '\\376' >&2; exit 7", budget: 2).run(requestData: Data())
+            Issue.record("A nonzero process cannot become successful DFT response bytes")
+        } catch let error as DFTExternalToolError {
+            guard case .processExited(_, let output) = error else { throw error }
+            #expect(output.exitCode == 7)
+            #expect(output.standardOutput == Data([255]))
+            #expect(output.standardError == Data([254]))
+        }
     }
 
     @Test("external ATPG engine preserves the shared result")

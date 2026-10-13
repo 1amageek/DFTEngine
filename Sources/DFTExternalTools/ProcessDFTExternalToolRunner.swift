@@ -13,6 +13,8 @@ public struct ProcessDFTExternalToolRunner: DFTExternalToolOutputProviding {
     public let requestArgumentPlaceholder: String
     public let timeoutSeconds: Double
     public let terminationGraceSeconds: Double
+    public let maximumOutputByteCount: UInt64
+    public let cleanupTimeoutSeconds: Double
 
     public init(
         descriptor: DFTExternalToolDescriptor,
@@ -22,7 +24,9 @@ public struct ProcessDFTExternalToolRunner: DFTExternalToolOutputProviding {
         environment: [String: String]? = nil,
         requestArgumentPlaceholder: String = "{request}",
         timeoutSeconds: Double = 300,
-        terminationGraceSeconds: Double = 2
+        terminationGraceSeconds: Double = 2,
+        maximumOutputByteCount: UInt64,
+        cleanupTimeoutSeconds: Double
     ) {
         self.descriptor = descriptor
         self.executableURL = executableURL
@@ -34,6 +38,8 @@ public struct ProcessDFTExternalToolRunner: DFTExternalToolOutputProviding {
         self.requestArgumentPlaceholder = requestArgumentPlaceholder
         self.timeoutSeconds = timeoutSeconds
         self.terminationGraceSeconds = terminationGraceSeconds
+        self.maximumOutputByteCount = maximumOutputByteCount
+        self.cleanupTimeoutSeconds = cleanupTimeoutSeconds
     }
 
     public func run(requestData: Data) async throws -> Data {
@@ -71,7 +77,9 @@ public struct ProcessDFTExternalToolRunner: DFTExternalToolOutputProviding {
             process.standardError = Pipe()
             let result = try await TimedProcessRunner(
                 timeoutSeconds: timeoutSeconds,
-                terminationGraceSeconds: terminationGraceSeconds
+                terminationGraceSeconds: terminationGraceSeconds,
+                maximumOutputByteCount: maximumOutputByteCount,
+                cleanupTimeoutSeconds: cleanupTimeoutSeconds
             ).run(process: process)
             let digestAfter = try executableDigest()
             guard digestAfter == digestBefore else {
@@ -81,13 +89,11 @@ public struct ProcessDFTExternalToolRunner: DFTExternalToolOutputProviding {
                 )
             }
             guard result.exitCode == 0 else {
-                throw DFTExternalToolError.processFailed(
-                    executablePath: executableURL.path,
-                    exitCode: result.exitCode,
-                    standardError: result.standardError
-                )
+                throw DFTExternalToolError.processExited(executablePath: executableURL.path,
+                    output: DFTExternalToolOutput(standardOutput: result.standardOutputData,
+                        standardError: result.standardErrorData, exitCode: result.exitCode))
             }
-            let data = Data(result.standardOutput.utf8)
+            let data = result.standardOutputData
             do {
                 try FileManager.default.removeItem(at: requestURL)
             } catch {
@@ -95,10 +101,13 @@ public struct ProcessDFTExternalToolRunner: DFTExternalToolOutputProviding {
             }
             return DFTExternalToolOutput(
                 standardOutput: data,
-                standardError: Data(result.standardError.utf8),
+                standardError: result.standardErrorData,
                 exitCode: result.exitCode
             )
         } catch {
+            if case TimedProcessError.executionFailed(let failure) = error, failure.cleanupHandle != nil {
+                throw error
+            }
             do {
                 try FileManager.default.removeItem(at: requestURL)
             } catch {
