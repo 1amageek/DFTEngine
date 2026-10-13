@@ -1,4 +1,5 @@
 import LogicIR
+import LogicDesignSerialization
 
 public struct UnavailableDFTATPGResultSemanticVerifier: DFTATPGResultSemanticVerifying {
     public init() {}

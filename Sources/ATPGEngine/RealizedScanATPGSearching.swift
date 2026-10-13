@@ -1,5 +1,6 @@
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 
 public protocol RealizedScanATPGSearching: Sendable {
     func search(

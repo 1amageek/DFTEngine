@@ -4,6 +4,7 @@ import DFTCore
 import DFTEngine
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 import PDKCore
 import Testing
 

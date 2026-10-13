@@ -1,4 +1,5 @@
 import LogicIR
+import LogicDesignSerialization
 
 struct DFTDesignSnapshotValidator: Sendable {
     func validate(

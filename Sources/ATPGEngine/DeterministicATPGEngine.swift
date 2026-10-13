@@ -2,6 +2,7 @@ import CircuiteFoundation
 import Foundation
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 import PDKCore
 
 public struct DeterministicATPGEngine: ATPGExecuting {

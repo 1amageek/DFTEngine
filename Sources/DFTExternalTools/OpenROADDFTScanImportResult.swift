@@ -1,6 +1,7 @@
 import CircuiteFoundation
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 
 public struct OpenROADDFTScanImportResult: Sendable, Hashable, Codable {
     public static let currentSchemaVersion = 2

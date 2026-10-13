@@ -1,6 +1,7 @@
 import CircuiteFoundation
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 
 public struct DFTResultValidator: Sendable {
     public init() {}

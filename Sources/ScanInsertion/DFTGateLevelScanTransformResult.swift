@@ -1,5 +1,6 @@
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 
 public struct DFTGateLevelScanTransformResult: Sendable, Hashable {
     public var snapshot: LogicDesignSnapshot

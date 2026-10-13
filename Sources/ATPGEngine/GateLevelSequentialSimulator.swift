@@ -1,5 +1,6 @@
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 
 public struct GateLevelSequentialSimulator: GateLevelSequentialSimulating {
     public init() {}

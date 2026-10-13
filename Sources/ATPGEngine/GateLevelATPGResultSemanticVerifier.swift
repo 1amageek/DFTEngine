@@ -1,5 +1,6 @@
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 
 public struct GateLevelATPGResultSemanticVerifier: DFTATPGResultSemanticVerifying {
     public let combinationalSimulator: any GateLevelSimulating

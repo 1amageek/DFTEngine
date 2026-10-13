@@ -1,5 +1,6 @@
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 
 public struct GateLevelTransitionSimulator: GateLevelTransitionSimulating {
     public let sequentialSimulator: any GateLevelSequentialSimulating

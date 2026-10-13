@@ -2,6 +2,7 @@ import CircuiteFoundation
 import DFTCore
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 
 public struct OpenROADDFTScanImporter: OpenROADDFTScanImportProviding {
     public let artifactReader: any DFTArtifactReading

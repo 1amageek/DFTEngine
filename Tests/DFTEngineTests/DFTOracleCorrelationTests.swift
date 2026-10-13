@@ -1,6 +1,7 @@
 import DFTCore
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 import Testing
 import CircuiteFoundation
 import CircuiteFoundationCrypto

@@ -2,6 +2,7 @@ import CircuiteFoundation
 import CircuiteFoundationCrypto
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 
 public struct FileSystemDFTDesignLoader: DFTDesignLoading {
     public let artifactReader: any DFTArtifactReading

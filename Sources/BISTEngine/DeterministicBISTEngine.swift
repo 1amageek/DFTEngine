@@ -1,6 +1,7 @@
 import Foundation
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 
 public struct DeterministicBISTEngine: BISTExecuting {
     public let artifactStore: any DFTArtifactStoring

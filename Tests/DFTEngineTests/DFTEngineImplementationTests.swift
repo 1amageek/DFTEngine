@@ -9,6 +9,7 @@ import DFTExternalTools
 import DFTPatternExchange
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 import PDKCore
 import ScanInsertion
 import Testing
@@ -1724,7 +1725,7 @@ struct DFTEngineImplementationTests {
             )
         ).execute(request)
 
-        #expect(result.status == .completed)
+        #expect(result.status == .completed, "Diagnostics: \(result.diagnostics)")
         #expect(result.artifacts.count == 3)
         #expect(result.payload.designDiff != nil)
 

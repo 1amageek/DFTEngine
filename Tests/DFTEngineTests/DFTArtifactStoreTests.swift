@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import CircuiteFoundation
 import LogicIR
+import LogicDesignSerialization
 
 @Suite("DFT artifact stores")
 struct DFTArtifactStoreTests {
@@ -212,7 +213,7 @@ struct DFTArtifactStoreTests {
     func artifactIdentityIsRequired() async throws {
         let store = InMemoryDFTArtifactStore()
         let content = DFTArtifactContent(
-            artifactID: " invalid ",
+            artifactID: "invalid\n",
             fileName: "result.json",
             kind: .report,
             format: .json,
@@ -222,7 +223,7 @@ struct DFTArtifactStoreTests {
             _ = try await store.store(content, runID: "run-a")
             Issue.record("Artifact stores must reject invalid Foundation artifact IDs.")
         } catch let error as DFTArtifactStoreError {
-            #expect(error == .invalidArtifactID(" invalid "))
+            #expect(error == .invalidArtifactID("invalid\n"))
         }
     }
 

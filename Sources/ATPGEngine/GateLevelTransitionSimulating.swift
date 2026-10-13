@@ -1,5 +1,6 @@
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 
 public protocol GateLevelTransitionSimulating: Sendable {
     func simulate(

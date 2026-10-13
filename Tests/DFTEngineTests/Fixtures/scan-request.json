@@ -3,7 +3,7 @@
   "runID": "fixture-scan",
   "inputs": [
     {
-      "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020ceb2a27440cfad92ad81272660aacdebf3509cdf609ee1aba26f9be1aa0d0820000000000000091d",
+      "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020d59378a080c442b84c1d5a0634650f18eba92923d439f8a9a0aeb2a0e29467610000000000000951",
       "descriptor": {
         "role": "input",
         "kind": "netlist",
@@ -45,7 +45,7 @@
   ],
   "design": {
     "artifact": {
-      "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020ceb2a27440cfad92ad81272660aacdebf3509cdf609ee1aba26f9be1aa0d0820000000000000091d",
+      "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020d59378a080c442b84c1d5a0634650f18eba92923d439f8a9a0aeb2a0e29467610000000000000951",
       "descriptor": {
         "role": "input",
         "kind": "netlist",
@@ -102,7 +102,6 @@
     },
     "processID": "fixture-process",
     "version": "1",
-    "digest": "ba127cddfd959037e88578decba3532339640a26b28bee3322b48ae7fe0b4a2e",
     "manifestLocator": {
       "location": {
         "storage": "workspaceRelative",
@@ -111,7 +110,8 @@
       "role": "input",
       "kind": "technology",
       "format": "json"
-    }
+    },
+    "schemaVersion": 2
   },
   "operation": "scanInsertion",
   "scanArchitecture": {
@@ -153,7 +153,7 @@
     {
       "logicalID": "design",
       "reference": {
-        "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020ceb2a27440cfad92ad81272660aacdebf3509cdf609ee1aba26f9be1aa0d0820000000000000091d",
+        "id": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020d59378a080c442b84c1d5a0634650f18eba92923d439f8a9a0aeb2a0e29467610000000000000951",
         "descriptor": {
           "role": "input",
           "kind": "netlist",
@@ -162,7 +162,7 @@
       },
       "availability": {
         "kind": "local",
-        "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020ceb2a27440cfad92ad81272660aacdebf3509cdf609ee1aba26f9be1aa0d0820000000000000091d",
+        "artifactID": "43697263756974654172746966616374436f6e74656e7400000100067368613235360020d59378a080c442b84c1d5a0634650f18eba92923d439f8a9a0aeb2a0e29467610000000000000951",
         "rootID": "dft-project",
         "relativePath": [
           "design.json"

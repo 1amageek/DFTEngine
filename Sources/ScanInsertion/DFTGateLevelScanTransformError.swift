@@ -1,5 +1,6 @@
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 
 public enum DFTGateLevelScanTransformError: Error, LocalizedError, Sendable, Hashable {
     case topModuleMissing(String)

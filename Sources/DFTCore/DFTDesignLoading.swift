@@ -1,4 +1,5 @@
 import LogicIR
+import LogicDesignSerialization
 
 public protocol DFTDesignLoading: Sendable {
     func load(

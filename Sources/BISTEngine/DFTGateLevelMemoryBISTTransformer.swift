@@ -1,6 +1,7 @@
 import DFTCore
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 
 public struct DFTGateLevelMemoryBISTTransformer: Sendable {
     public init() {}

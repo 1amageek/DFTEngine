@@ -1,5 +1,6 @@
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 
 public struct DFTTransformedDesignArtifact: Sendable, Hashable, Codable {
     public var schemaVersion: Int

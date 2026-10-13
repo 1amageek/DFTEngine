@@ -8,11 +8,11 @@ let circuiteFoundationDependency: Package.Dependency = .package(
 
 let logicDesignDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/LogicDesign.git",
-    revision: "d13cebf1454e124a352f87186a22a70ef47d99a5"
+    revision: "46b75742992299b370cb7db742a579d4f21e9863"
 )
 
 let timingEngineDependency: Package.Dependency = .package(url: "https://github.com/1amageek/TimingEngine.git",
-    revision: "1e16c86c6e6240922f7e38315b5cd2fadf2643f8"
+    revision: "28f53bcea77b2d5ff21a48b9c315876020465566"
 )
 
 let pdkKitDependency: Package.Dependency = .package(url: "https://github.com/1amageek/PDKKit.git",
@@ -53,6 +53,7 @@ let package = Package(
                 .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation"),
                 .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation"),
                 .product(name: "LogicIR", package: "LogicDesign"),
+                .product(name: "LogicDesignSerialization", package: "LogicDesign"),
                 .product(name: "TimingCore", package: "TimingEngine"),
                 .product(name: "PDKCore", package: "PDKKit")
             ]
@@ -69,6 +70,7 @@ let package = Package(
                 .product(name: "CircuiteFoundation", package: "CircuiteFoundation"),
                 .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),
                 .product(name: "LogicIR", package: "LogicDesign"),
+                .product(name: "LogicDesignSerialization", package: "LogicDesign"),
                 .product(name: "PDKCore", package: "PDKKit"),
                 .product(name: "SignoffToolSupport", package: "SignoffToolSupport"),
             ]
@@ -84,6 +86,7 @@ let package = Package(
             name: "ATPGEngine",
             dependencies: [
                 .product(name: "LogicIR", package: "LogicDesign"),
+                .product(name: "LogicDesignSerialization", package: "LogicDesign"),
                 .product(name: "PDKCore", package: "PDKKit"),
                 "DFTCore",
             ]

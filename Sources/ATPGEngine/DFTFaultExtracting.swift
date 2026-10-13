@@ -1,5 +1,6 @@
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 
 public protocol DFTFaultExtracting: Sendable {
     func extract(

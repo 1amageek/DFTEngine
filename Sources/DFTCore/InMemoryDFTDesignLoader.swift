@@ -1,4 +1,5 @@
 import LogicIR
+import LogicDesignSerialization
 
 public struct InMemoryDFTDesignLoader: DFTDesignLoading {
     public let snapshot: LogicDesignSnapshot

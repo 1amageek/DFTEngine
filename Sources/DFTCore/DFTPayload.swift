@@ -1,5 +1,6 @@
 import Foundation
 import LogicIR
+import LogicDesignSerialization
 
 public struct DFTPayload: Sendable, Hashable, Codable {
     public var transformedDesign: LogicDesignReference?

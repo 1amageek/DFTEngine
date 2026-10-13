@@ -1,5 +1,6 @@
 import DFTCore
 import LogicIR
+import LogicDesignSerialization
 
 public struct GateLevelFaultExtractor: DFTFaultExtracting {
     public let implementationID: String
