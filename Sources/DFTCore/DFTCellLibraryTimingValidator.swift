@@ -49,25 +49,34 @@ public struct DFTCellLibraryTimingValidator: DFTCellLibraryTimingValidating {
                         cellName: timingCellName
                     )
                 }
-                guard model.dataPin == binding.dataPinName else {
+                guard let expectedClock = binding.clockPinNames.first,
+                      let dataPin = model.dataPin,
+                      let outputPin = model.outputPin,
+                      let clockPin = model.clockPin else {
+                    throw DFTCellLibraryTimingError.sequentialPinsUnavailable(
+                        bindingID: binding.bindingID,
+                        cellName: timingCellName
+                    )
+                }
+                guard dataPin == binding.dataPinName else {
                     throw DFTCellLibraryTimingError.sequentialPinMismatch(
                         bindingID: binding.bindingID,
                         expected: binding.dataPinName,
-                        actual: model.dataPin
+                        actual: dataPin
                     )
                 }
-                guard model.outputPin == binding.outputPinName else {
+                guard outputPin == binding.outputPinName else {
                     throw DFTCellLibraryTimingError.sequentialPinMismatch(
                         bindingID: binding.bindingID,
                         expected: binding.outputPinName,
-                        actual: model.outputPin
+                        actual: outputPin
                     )
                 }
-                guard model.clockPin == binding.clockPinNames[0] else {
+                guard clockPin == expectedClock else {
                     throw DFTCellLibraryTimingError.sequentialPinMismatch(
                         bindingID: binding.bindingID,
-                        expected: binding.clockPinNames[0],
-                        actual: model.clockPin
+                        expected: expectedClock,
+                        actual: clockPin
                     )
                 }
                 guard model.clockToQ != nil else {

@@ -211,3 +211,12 @@ coverage alone do not establish fault detection. Existing byte budgets, typed
 failures, realized serial state control and the pending-owner evidence limitation
 remain unchanged. This check does not establish another platform, qualification or
 release authority; cumulative integration remains system-owned.
+
+## Published logic dependencies
+
+Use the public LogicDesign graph and the identical source selectors used by
+the published TimingEngine revision. Keep the independent package and direct
+product boundaries. Verify resolved checkout identities, retained scan semantics,
+ATPG, STIL conversion, CLI failures and external tool ownership. A passing DFT
+run is local to this graph. Xcircuite must resolve the same graph before
+consuming the revision as integration evidence.

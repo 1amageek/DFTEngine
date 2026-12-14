@@ -5,6 +5,7 @@ public enum DFTCellLibraryTimingError: Error, LocalizedError, Sendable, Hashable
     case timingCellMissing(bindingID: String, cellName: String)
     case requiredPinMissing(bindingID: String, pinName: String)
     case sequentialModelMissing(bindingID: String, cellName: String)
+    case sequentialPinsUnavailable(bindingID: String, cellName: String)
     case sequentialPinMismatch(bindingID: String, expected: String, actual: String)
     case clockToQArcMissing(bindingID: String, cellName: String)
 
@@ -18,6 +19,8 @@ public enum DFTCellLibraryTimingError: Error, LocalizedError, Sendable, Hashable
             return "DFT binding \(bindingID) requires timing pin \(pinName), but the timing cell does not provide it."
         case .sequentialModelMissing(let bindingID, let cellName):
             return "DFT binding \(bindingID) timing cell \(cellName) has no sequential model."
+        case .sequentialPinsUnavailable(let bindingID, let cellName):
+            return "DFT binding \(bindingID) cannot resolve all sequential pin roles for \(cellName)."
         case .sequentialPinMismatch(let bindingID, let expected, let actual):
             return "DFT binding \(bindingID) sequential pin mismatch: expected \(expected), got \(actual)."
         case .clockToQArcMissing(let bindingID, let cellName):

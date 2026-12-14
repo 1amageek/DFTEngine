@@ -21,6 +21,7 @@ library (fixture) {
     pin (TM) { direction : input; }
     pin (Q) {
       direction : output;
+      function : "IQ";
       timing () {
         related_pin : "CLK";
         timing_type : rising_edge;
