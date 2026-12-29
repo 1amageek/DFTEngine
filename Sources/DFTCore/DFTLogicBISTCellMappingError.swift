@@ -25,3 +25,21 @@ public enum DFTLogicBISTCellMappingError: Error, LocalizedError, Sendable, Hasha
         }
     }
 }
+
+extension DFTLogicBISTCellMappingError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .loaderUnavailable:
+            "provide_logic_bist_mapping_loader"
+        case .invalidPath:
+            "correct_logic_bist_mapping_path"
+        case .readFailed, .identityMismatch:
+            "supply_logic_bist_mapping_matching_reference"
+        case .decodeFailed:
+            "correct_logic_bist_mapping_syntax"
+        case .contentMismatch:
+            "correct_inline_logic_bist_mapping"
+        }
+    }
+}

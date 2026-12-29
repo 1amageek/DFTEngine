@@ -28,3 +28,19 @@ public enum DFTScanImplementationLoaderError:
         }
     }
 }
+
+extension DFTScanImplementationLoaderError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .unsupportedFormat:
+            "provide_supported_scan_implementation_format"
+        case .byteCountMismatch, .artifactDigestMismatch:
+            "supply_scan_implementation_matching_reference"
+        case .decodeFailed:
+            "correct_scan_implementation_syntax"
+        case .transformedDesignDigestMismatch:
+            "supply_scan_implementation_matching_design"
+        }
+    }
+}

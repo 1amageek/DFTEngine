@@ -34,3 +34,23 @@ public enum DFTArtifactStoreError: Error, LocalizedError, Sendable, Hashable {
         }
     }
 }
+
+extension DFTArtifactStoreError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .invalidRunID:
+            "provide_a_path_safe_run_id"
+        case .readFailed, .artifactMissing:
+            "supply_artifact_matching_reference"
+        case .pathOutsideRoot:
+            "correct_artifact_path"
+        case .invalidFileName,
+             .invalidArtifactID,
+             .artifactConflict,
+             .directoryCreationFailed,
+             .writeFailed:
+            nil
+        }
+    }
+}

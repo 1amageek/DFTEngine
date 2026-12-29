@@ -25,3 +25,21 @@ public enum DFTMemoryBISTCellMappingError: Error, LocalizedError, Sendable, Hash
         }
     }
 }
+
+extension DFTMemoryBISTCellMappingError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .loaderUnavailable:
+            "provide_memory_bist_mapping_loader"
+        case .invalidPath:
+            "correct_memory_bist_mapping_path"
+        case .readFailed, .identityMismatch:
+            "supply_memory_bist_mapping_matching_reference"
+        case .decodeFailed:
+            "correct_memory_bist_mapping_syntax"
+        case .contentMismatch:
+            "correct_inline_memory_bist_mapping"
+        }
+    }
+}

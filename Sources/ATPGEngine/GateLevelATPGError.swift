@@ -1,3 +1,4 @@
+import DFTCore
 import Foundation
 
 public enum GateLevelATPGError: Error, LocalizedError, Sendable, Hashable {
@@ -28,6 +29,24 @@ public enum GateLevelATPGError: Error, LocalizedError, Sendable, Hashable {
             return "Native scan-pattern ATPG does not support this execution profile: \(reason)"
         case .scanImplementationMismatch(let reason):
             return "Scan implementation does not match the transformed design: \(reason)"
+        }
+    }
+}
+
+extension GateLevelATPGError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .gateDesignMissing:
+            "provide_canonical_gate_design"
+        case .inputWidthExceedsLimit:
+            "atpgConfiguration.maximumExhaustiveInputCount"
+        case .patternLengthInsufficient:
+            "atpgConfiguration.patternLength"
+        case .sequentialSemanticsUnavailable, .sequentialCycleLimitInvalid:
+            "atpgConfiguration.maximumSequentialCycleCount"
+        case .simulationFailed, .scanExecutionUnsupported, .scanImplementationMismatch:
+            nil
         }
     }
 }

@@ -67,3 +67,17 @@ public struct DFTArtifactBinding: Sendable, Hashable, Codable {
         return binding
     }
 }
+
+extension DFTArtifactBindingError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .emptyLogicalID:
+            "provide_artifact_logical_id"
+        case .availabilityIdentityMismatch, .missingBinding:
+            "provide_exact_artifact_availability"
+        case .localAvailabilityRequired:
+            "provide_local_artifact_availability"
+        }
+    }
+}

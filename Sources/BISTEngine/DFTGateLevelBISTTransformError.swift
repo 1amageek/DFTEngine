@@ -62,3 +62,37 @@ public enum DFTGateLevelBISTTransformError: Error, LocalizedError, Sendable, Has
         }
     }
 }
+
+extension DFTGateLevelBISTTransformError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .unsupportedKind:
+            "select_supported_bist_kind"
+        case .gateDesignMissing:
+            "provide_canonical_gate_design"
+        case .topModuleMissing:
+            "correct_top_design_name"
+        case .clockNetMissing:
+            "correct_bist_clock_signal"
+        case .targetBindingsMissing, .targetPinSetEmpty:
+            "declare_bist_target_pin_bindings"
+        case .cellMappingMissing:
+            "attach_logic_bist_cell_mapping"
+        case .cellMappingInvalid:
+            "correct_logic_bist_cell_mapping"
+        case .targetSetMismatch, .targetInstanceMissing:
+            "correct_bist_target_instances"
+        case .duplicateTargetBinding:
+            "remove_duplicate_bist_target_binding"
+        case .pinMissing, .pinDirectionInvalid:
+            "correct_bist_target_pin_binding"
+        case .controlSignalConflict,
+             .pinNetMissing,
+             .netMissing,
+             .generatedNameCollision,
+             .transformedDesignInvalid:
+            nil
+        }
+    }
+}

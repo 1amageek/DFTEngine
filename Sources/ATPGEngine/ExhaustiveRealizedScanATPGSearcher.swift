@@ -143,12 +143,7 @@ public struct ExhaustiveRealizedScanATPGSearcher: RealizedScanATPGSearching {
                     severity: .warning,
                     code: "DFT_REALIZED_SCAN_FAULT_UNTESTABLE",
                     message: "No realized-scan detecting pattern was found for \(fault.id).",
-                    entity: fault.id,
-                    suggestedActions: [
-                        "review_scan_observability",
-                        "add_test_points",
-                        "increase_exhaustive_scan_limit",
-                    ]
+                    entity: fault.id
                 ))
                 continue
             }

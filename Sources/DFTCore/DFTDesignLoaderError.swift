@@ -38,3 +38,25 @@ public enum DFTDesignLoaderError: Error, LocalizedError, Sendable, Hashable {
         }
     }
 }
+
+extension DFTDesignLoaderError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .unsupportedFormat:
+            "provide_supported_design_format"
+        case .invalidPath:
+            "correct_design_artifact_path"
+        case .readFailed, .byteCountMismatch, .artifactDigestMismatch:
+            "supply_design_matching_reference"
+        case .snapshotDecodeFailed:
+            "correct_design_snapshot_syntax"
+        case .designDigestMismatch:
+            "correct_design_digest"
+        case .topDesignMismatch:
+            "correct_top_design_name"
+        case .gateDesignMissing, .gateDesignInvalid:
+            "provide_canonical_gate_design"
+        }
+    }
+}

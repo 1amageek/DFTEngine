@@ -81,7 +81,7 @@ public struct DeterministicBISTEngine: BISTExecuting {
                     code: "DFT_CONSTRAINT_VALIDATION_FAILED",
                     message: error.localizedDescription,
                     entity: "constraints",
-                    actions: ["provide_constraint_loader", "repair_test_mode_constraints"]
+                    actions: DFTInputCorrection.actions(for: error)
                 )
             }
             let testModeSignal = configuration.testModeSignal
@@ -157,7 +157,7 @@ public struct DeterministicBISTEngine: BISTExecuting {
                         code: "DFT_BIST_MEMORY_CELL_MAPPING_LOAD_FAILED",
                         message: error.localizedDescription,
                         entity: mapping.artifact.id.description,
-                        actions: ["verify_memory_bist_mapping_artifact", "align_mapping_with_request_pdk"]
+                        actions: DFTInputCorrection.actions(for: error)
                     )
                 }
             } else {
@@ -203,7 +203,7 @@ public struct DeterministicBISTEngine: BISTExecuting {
                         code: "DFT_BIST_CELL_MAPPING_LOAD_FAILED",
                         message: error.localizedDescription,
                         entity: declaredMapping.artifact.id.description,
-                        actions: ["verify_bist_mapping_artifact", "align_inline_mapping_with_artifact"]
+                        actions: DFTInputCorrection.actions(for: error)
                     )
                 }
             }
@@ -215,7 +215,7 @@ public struct DeterministicBISTEngine: BISTExecuting {
                     code: "DFT_DESIGN_LOADER_MISSING",
                     message: "Canonical BIST requires a digest-verified LogicDesignSnapshot loader.",
                     entity: "design",
-                    actions: ["inject_design_loader", "provide_gate_level_design_artifact"]
+                    actions: ["provide_design_loader"]
                 )
             }
             let sourceSnapshot: LogicDesignSnapshot
@@ -232,7 +232,7 @@ public struct DeterministicBISTEngine: BISTExecuting {
                     code: "DFT_DESIGN_LOAD_FAILED",
                     message: "Could not load the canonical design for BIST: \(error.localizedDescription)",
                     entity: request.design.artifact.id.description,
-                    actions: ["verify_design_artifact_integrity", "repair_gate_level_snapshot"]
+                    actions: DFTInputCorrection.actions(for: error)
                 )
             }
             let seed = try configuration.randomSeed
@@ -279,7 +279,7 @@ public struct DeterministicBISTEngine: BISTExecuting {
                     code: "DFT_BIST_GATE_LEVEL_TRANSFORM_FAILED",
                     message: error.localizedDescription,
                     entity: request.design.topDesignName,
-                    actions: ["repair_bist_target_bindings", "repair_gate_connectivity", "qualify_bist_helper_cells"]
+                    actions: DFTInputCorrection.actions(for: error)
                 )
             }
             let structure = DFTBISTStructure(
@@ -454,9 +454,9 @@ public struct DeterministicBISTEngine: BISTExecuting {
                 "memory_macro_legality": .available
             ],
             limitations: [
-                "The native logic and memory paths transform bounded canonical gate contracts; helper cells require process evidenceProvenance.",
+                "The native logic and memory paths transform bounded canonical gate contracts; helper cells carry no process evidence.",
                 "Memory BIST requires an immutable process-bound helper-cell mapping and rejects unsupported macro or algorithm identities.",
-                "The generated structure does not claim functional equivalence until a downstream gate approves it."
+                "The generated structure carries no functional-equivalence evidence."
             ],
             evidenceProvenance: evidenceProvenance
         )

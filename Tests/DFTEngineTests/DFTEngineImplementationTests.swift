@@ -2278,7 +2278,7 @@ struct DFTEngineImplementationTests {
         return bindings.filter { references.insert($0.reference).inserted }
     }
 
-    private func makeProcessSpecificATPGRequest() -> DFTRequest {
+    func makeProcessSpecificATPGRequest() -> DFTRequest {
         makeRequest(
             operation: .atpg,
             scanArchitecture: scanArchitecture(),
@@ -2300,7 +2300,7 @@ struct DFTEngineImplementationTests {
         )
     }
 
-    private func makeRequest(
+    func makeRequest(
         operation: DFTOperation,
         testIntent: DFTTestIntent? = nil,
         designDigest: String = String(repeating: "b", count: 64),
@@ -2403,7 +2403,7 @@ struct DFTEngineImplementationTests {
         )
     }
 
-    private func makeGateSnapshot(sequentialCellCount: Int) -> LogicDesignSnapshot {
+    func makeGateSnapshot(sequentialCellCount: Int) -> LogicDesignSnapshot {
         let moduleName = "top"
         let cells = (0..<sequentialCellCount).map { index in
             let instanceName = "u_ff\(index)"
@@ -2573,7 +2573,7 @@ struct DFTEngineImplementationTests {
         )
     }
 
-    private func makeCombinationalSnapshot() -> LogicDesignSnapshot {
+    func makeCombinationalSnapshot() -> LogicDesignSnapshot {
         let andPins = [
             GatePin(id: "and-a", name: "A", direction: .input, netID: "net-a"),
             GatePin(id: "and-b", name: "B", direction: .input, netID: "net-b"),
@@ -2649,7 +2649,7 @@ struct DFTEngineImplementationTests {
         )
     }
 
-    private func scanArchitecture() -> DFTScanArchitecture {
+    func scanArchitecture() -> DFTScanArchitecture {
         DFTScanArchitecture(
             name: "core-scan",
             clocks: [DFTScanClock(id: "clk", signalName: "scan_clk", periodNanoseconds: 10)],
@@ -2659,7 +2659,7 @@ struct DFTEngineImplementationTests {
         )
     }
 
-    private func makeCellLibraryManifest(
+    func makeCellLibraryManifest(
         scanCompressionMapping: DFTScanCompressionCellMapping? = nil
     ) -> DFTCellLibraryManifest {
         DFTCellLibraryManifest(
@@ -2702,7 +2702,7 @@ struct DFTEngineImplementationTests {
         )
     }
 
-    private func makeLogicBISTCellMapping() -> DFTLogicBISTCellMapping {
+    func makeLogicBISTCellMapping() -> DFTLogicBISTCellMapping {
         DFTLogicBISTCellMapping(
             artifact: testArtifact(
                 artifactID: "logic-bist-cell-mapping",
@@ -2726,7 +2726,7 @@ struct DFTEngineImplementationTests {
         )
     }
 
-    private func makeCellLibraryReference(
+    func makeCellLibraryReference(
         manifest: DFTCellLibraryManifest
     ) throws -> DFTCellLibraryReference {
         DFTCellLibraryReference(
@@ -2754,7 +2754,7 @@ struct DFTEngineImplementationTests {
         )
     }
 
-    private func makeTimingLibrary(
+    func makeTimingLibrary(
         for manifest: DFTCellLibraryManifest
     ) throws -> TimingLibrary {
         let table = try TimingLUT.constant(0.1)
@@ -2834,7 +2834,7 @@ private struct StubExternalRunner: DFTExternalToolOutputProviding {
 
 private let stubExternalBinaryDigest = String(repeating: "f", count: 64)
 
-private struct FixtureConstraintLoader: DFTConstraintLoading {
+struct FixtureConstraintLoader: DFTConstraintLoading {
     var clockSignal = "scan_clk"
 
     func load(
@@ -2867,7 +2867,7 @@ private struct FixtureConstraintLoader: DFTConstraintLoading {
     }
 }
 
-private struct MissingModeConstraintLoader: DFTConstraintLoading {
+struct MissingModeConstraintLoader: DFTConstraintLoading {
     func load(
         _ reference: DFTConstraintReference,
         bindings: [DFTArtifactBinding]
@@ -2901,7 +2901,7 @@ private struct MissingModeConstraintLoader: DFTConstraintLoading {
     }
 }
 
-private struct FixtureLogicBISTCellMappingLoader: DFTLogicBISTCellMappingLoading {
+struct FixtureLogicBISTCellMappingLoader: DFTLogicBISTCellMappingLoading {
     func load(
         _ mapping: DFTLogicBISTCellMapping,
         binding: DFTArtifactBinding
@@ -2911,7 +2911,7 @@ private struct FixtureLogicBISTCellMappingLoader: DFTLogicBISTCellMappingLoading
     }
 }
 
-private struct FixedLogicBISTCellMappingLoader: DFTLogicBISTCellMappingLoading {
+struct FixedLogicBISTCellMappingLoader: DFTLogicBISTCellMappingLoading {
     let manifest: DFTLogicBISTCellMappingManifest
 
     func load(
@@ -2963,7 +2963,7 @@ private struct TamperedDFTArtifactReader: DFTArtifactReading {
     }
 }
 
-private struct NonDetectingGateLevelSimulator: GateLevelSimulating {
+struct NonDetectingGateLevelSimulator: GateLevelSimulating {
     func simulate(
         snapshot: LogicDesignSnapshot,
         inputs: [String: Bool],

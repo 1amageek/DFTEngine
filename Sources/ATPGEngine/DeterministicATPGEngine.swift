@@ -101,12 +101,9 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                     engineID: engineID,
                     startedAt: startedAt,
                     code: "DFT_PATTERN_FORMAT_UNSUPPORTED",
-                    message: "Native ATPG persists canonical JSON patterns; STIL and WGL require a qualified external codec.",
+                    message: "Native ATPG persists canonical JSON patterns; format \(configuration.patternFormat.rawValue) is not supported.",
                     entity: "atpgConfiguration.patternFormat",
-                    actions: [
-                        "select_json_pattern_format",
-                        "inject_a_qualified_external_pattern_codec",
-                    ]
+                    actions: ["select_json_pattern_format"]
                 )
             }
             do {
@@ -128,7 +125,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                     code: "DFT_CONSTRAINT_VALIDATION_FAILED",
                     message: error.localizedDescription,
                     entity: "constraints",
-                    actions: ["provide_constraint_loader", "repair_test_mode_constraints"]
+                    actions: DFTInputCorrection.actions(for: error)
                 )
             }
             if configuration.maximumPatternCount <= 0 || configuration.patternLength <= 0 || configuration.abortLimit < 0 {
@@ -152,7 +149,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         code: "DFT_CELL_LIBRARY_LOADER_MISSING",
                         message: "ATPG cannot use a process-scoped cell library without a manifest loader.",
                         entity: cellLibraryReference.artifact.id.description,
-                        actions: ["provide_cell_library_loader", "persist_cell_library_manifest"]
+                        actions: ["provide_cell_library_loader"]
                     )
                 }
                 let manifest: DFTCellLibraryManifest
@@ -164,8 +161,10 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         )
                     )
                     try validate(cellLibrary: manifest, reference: cellLibraryReference, pdk: request.pdk)
-                    guard let timingReference = cellLibraryReference.timingLibraryArtifact,
-                          let timingLibraryLoader else {
+                    guard let timingLibraryLoader else {
+                        throw DFTCellLibraryTimingError.loaderUnavailable
+                    }
+                    guard let timingReference = cellLibraryReference.timingLibraryArtifact else {
                         throw DFTCellLibraryTimingError.timingCellMissing(
                             bindingID: "<all>",
                             cellName: "<timing-library>"
@@ -187,7 +186,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         code: "DFT_CELL_LIBRARY_LOAD_FAILED",
                         message: error.localizedDescription,
                         entity: cellLibraryReference.artifact.id.description,
-                        actions: ["verify_cell_library_digest", "align_cell_library_with_pdk", "attach_qualification_evidence"]
+                        actions: DFTInputCorrection.actions(for: error)
                     )
                 }
                 configuration = configuration.replacingSequentialCellContracts(
@@ -208,7 +207,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         code: "DFT_FAULT_UNIVERSE_MISSING",
                         message: "Declared-universe ATPG requires a fault universe.",
                         entity: "faultUniverse",
-                        actions: ["declare_fault_universe", "select_gate_level_fault_source"]
+                        actions: ["declare_fault_universe"]
                     )
                 }
                 universe = declaredUniverse
@@ -222,7 +221,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         code: "DFT_DESIGN_LOADER_MISSING",
                         message: "Gate-level ATPG requires a canonical LogicDesignSnapshot loader.",
                         entity: "design",
-                        actions: ["inject_design_loader", "provide_gate_level_design_artifact"]
+                        actions: ["provide_design_loader"]
                     )
                 }
                 let loadedSnapshot: LogicDesignSnapshot
@@ -241,7 +240,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         code: "DFT_DESIGN_LOAD_FAILED",
                         message: "Could not load the canonical design for gate-level ATPG: \(error.localizedDescription)",
                         entity: request.design.artifact.id.description,
-                        actions: ["verify_design_artifact_integrity", "repair_gate_level_snapshot"]
+                        actions: DFTInputCorrection.actions(for: error)
                     )
                 }
                 do {
@@ -257,7 +256,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         code: "DFT_FAULT_EXTRACTION_FAILED",
                         message: "Could not derive a gate-level fault universe: \(error.localizedDescription)",
                         entity: request.design.artifact.id.description,
-                        actions: ["repair_gate_connectivity", "use_declared_fault_universe"]
+                        actions: DFTInputCorrection.actions(for: error)
                     )
                 }
                 gateSnapshot = loadedSnapshot
@@ -295,7 +294,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         code: "DFT_DECLARED_FAULT_DESIGN_LOAD_FAILED",
                         message: "Declared-fault ATPG could not load the canonical design: \(error.localizedDescription)",
                         entity: request.design.artifact.id.description,
-                        suggestedActions: ["verify_design_artifact_integrity", "provide_a_qualified_fault_model"]
+                        suggestedActions: DFTInputCorrection.actions(for: error)
                     ))
                 }
             }
@@ -321,7 +320,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                                 code: "DFT_SCAN_IMPLEMENTATION_LOADER_MISSING",
                                 message: "Scan-pattern ATPG requires a digest-verifying scan implementation loader.",
                                 entity: scanReference.artifact.id.description,
-                                actions: ["inject_scan_implementation_loader"]
+                                actions: ["provide_scan_implementation_loader"]
                             )
                         }
                         let implementation: DFTScanImplementation
@@ -341,10 +340,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                                 code: "DFT_SCAN_IMPLEMENTATION_LOAD_FAILED",
                                 message: error.localizedDescription,
                                 entity: scanReference.artifact.id.description,
-                                actions: [
-                                    "verify_scan_implementation_digest",
-                                    "bind_atpg_to_the_transformed_design",
-                                ]
+                                actions: DFTInputCorrection.actions(for: error)
                             )
                         }
                         let scanSearch = try realizedScanSearcher.search(
@@ -386,7 +382,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         code: "DFT_GATE_LEVEL_ATPG_BLOCKED",
                         message: error.localizedDescription,
                         entity: "faultUniverse",
-                        actions: ["reduce_primary_input_width", "increase_pattern_length", "qualify_supported_gate_cells"]
+                        actions: DFTInputCorrection.actions(for: error)
                     )
                 } catch let error as GateLevelSimulationError {
                     return try blocked(
@@ -395,8 +391,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         startedAt: startedAt,
                         code: "DFT_GATE_LEVEL_SIMULATION_BLOCKED",
                         message: error.localizedDescription,
-                        entity: "faultUniverse",
-                        actions: ["qualify_gate_cell_semantics", "repair_gate_connectivity", "use_declared_fault_universe"]
+                        entity: "faultUniverse"
                     )
                 } catch {
                     return try blocked(
@@ -450,7 +445,9 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             code: "DFT_FAULT_SEMANTICS_UNAVAILABLE",
                             message: "Transition fault \(fault.id) requires an explicit direction and a canonical combinational design.",
                             entity: fault.id,
-                            suggestedActions: ["declare_transition_direction", "inject_design_loader", "use_a_qualified_transition_backend"]
+                            suggestedActions: fault.transitionDirection == nil
+                                ? ["declare_transition_direction"]
+                                : (designLoader == nil ? ["provide_design_loader"] : [])
                         ))
                         continue
                     }
@@ -492,7 +489,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             code: "DFT_FAULT_SEMANTICS_UNAVAILABLE",
                             message: error.localizedDescription,
                             entity: fault.id,
-                            suggestedActions: ["reduce_transition_vector_width", "use_a_qualified_transition_backend"]
+                            suggestedActions: DFTInputCorrection.actions(for: error)
                         ))
                     } catch let error as GateLevelSimulationError {
                         abortedCount += 1
@@ -505,8 +502,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             severity: .error,
                             code: "DFT_FAULT_SEMANTICS_UNAVAILABLE",
                             message: error.localizedDescription,
-                            entity: fault.id,
-                            suggestedActions: ["qualify_combinational_transition_semantics", "use_a_declared_fault_model"]
+                            entity: fault.id
                         ))
                     }
                     continue
@@ -524,7 +520,9 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             code: "DFT_DECLARED_FAULT_DESIGN_MISSING",
                             message: "Declared stuck-at fault \(fault.id) requires a canonical gate design and independent fault simulation.",
                             entity: fault.id,
-                            suggestedActions: ["inject_design_loader", "select_gate_level_fault_source"]
+                            suggestedActions: designLoader == nil
+                                ? ["provide_design_loader"]
+                                : []
                         ))
                         continue
                     }
@@ -592,8 +590,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             severity: .error,
                             code: "DFT_DECLARED_FAULT_SIMULATION_FAILED",
                             message: "Declared stuck-at fault \(fault.id) could not be validated: \(error.localizedDescription)",
-                            entity: fault.id,
-                            suggestedActions: ["repair_fault_location", "verify_gate_semantics"]
+                            entity: fault.id
                         ))
                     }
                     continue
@@ -612,7 +609,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             code: "DFT_PROCESS_FAULT_FAMILY_UNDECLARED",
                             message: "ATPG cannot evaluate process-specific fault \(fault.id) without a declared process family.",
                             entity: fault.id,
-                            suggestedActions: ["declare_process_fault_family", "inject_a_qualified_process_fault_model"]
+                            suggestedActions: ["declare_process_fault_family"]
                         ))
                         continue
                     }
@@ -626,9 +623,9 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         diagnostics.append(DFTDiagnostic(
                             severity: .error,
                             code: "DFT_PROCESS_FAULT_MODEL_MISSING",
-                            message: "Process-specific fault \(fault.id) requires an injected and separately qualified fault model.",
+                            message: "Process-specific fault \(fault.id) has no process fault model available for evaluation.",
                             entity: fault.id,
-                            suggestedActions: ["inject_a_qualified_process_fault_model", "use_a_supported_fault_family"]
+                            suggestedActions: ["provide_process_fault_model"]
                         ))
                         continue
                     }
@@ -644,8 +641,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             severity: .error,
                             code: "DFT_PROCESS_FAULT_MODEL_UNSUPPORTED",
                             message: "Injected process fault model \(processFaultModel.modelID) does not support family \(processFamily).",
-                            entity: fault.id,
-                            suggestedActions: ["select_a_model_for_the_process_family", "use_a_supported_fault_family"]
+                            entity: fault.id
                         ))
                         continue
                     }
@@ -670,8 +666,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             severity: .error,
                             code: "DFT_PROCESS_FAULT_MODEL_FAILED",
                             message: "Process fault model \(processFaultModel.modelID) failed for \(fault.id): \(error.localizedDescription)",
-                            entity: fault.id,
-                            suggestedActions: ["inspect_process_fault_model_diagnostics", "retain_model_failure_artifact"]
+                            entity: fault.id
                         ))
                         continue
                     }
@@ -688,8 +683,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             severity: .error,
                             code: "DFT_PROCESS_FAULT_MODEL_INVALID_RESULT",
                             message: "Process fault model returned an invalid identity or empty reason for \(fault.id).",
-                            entity: fault.id,
-                            suggestedActions: ["repair_process_fault_model_result"]
+                            entity: fault.id
                         ))
                         continue
                     }
@@ -709,8 +703,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                                 severity: .error,
                                 code: "DFT_PROCESS_FAULT_MODEL_INVALID_PATTERN",
                                 message: "Process fault model returned a non-binary pattern with the wrong length for \(fault.id).",
-                                entity: fault.id,
-                                suggestedActions: ["repair_process_fault_pattern", "align_pattern_length"]
+                                entity: fault.id
                             ))
                             continue
                         }
@@ -726,8 +719,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                                 severity: .error,
                                 code: "DFT_PROCESS_FAULT_CAPTURE_TIMING_INVALID",
                                 message: "Process fault model returned capture timing that is not bound to a declared DFT clock for \(fault.id).",
-                                entity: fault.id,
-                                suggestedActions: ["bind_process_capture_timing", "repair_process_fault_model_result"]
+                                entity: fault.id
                             ))
                             continue
                         }
@@ -749,8 +741,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                                 severity: .error,
                                 code: "DFT_PROCESS_FAULT_CAPTURE_TIMING_INVALID",
                                 message: "Process fault model returned invalid capture timing for \(fault.id): \(error.localizedDescription)",
-                                entity: fault.id,
-                                suggestedActions: ["bind_process_capture_timing", "repair_process_fault_model_result"]
+                                entity: fault.id
                             ))
                             continue
                         }
@@ -771,7 +762,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                                 code: "DFT_PROCESS_FAULT_PATTERN_VERIFIER_MISSING",
                                 message: "Detected process fault \(fault.id) requires a non-self verifier with a distinct identity.",
                                 entity: fault.id,
-                                suggestedActions: ["inject_independent_process_pattern_verifier"]
+                                suggestedActions: ["provide_process_fault_pattern_verifier"]
                             ))
                             continue
                         }
@@ -799,8 +790,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                                 severity: .error,
                                 code: "DFT_PROCESS_FAULT_PATTERN_VERIFICATION_FAILED",
                                 message: "Independent process pattern verifier \(processFaultPatternVerifier.verifierID) failed for \(fault.id): \(error.localizedDescription)",
-                                entity: fault.id,
-                                suggestedActions: ["inspect_process_pattern_verifier_evidence"]
+                                entity: fault.id
                             ))
                             continue
                         }
@@ -818,8 +808,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                                 severity: .error,
                                 code: "DFT_PROCESS_FAULT_PATTERN_REJECTED",
                                 message: "Independent process pattern verifier \(processFaultPatternVerifier.verifierID) rejected \(fault.id).",
-                                entity: fault.id,
-                                suggestedActions: ["repair_process_fault_pattern", "inspect_process_model_disagreement"]
+                                entity: fault.id
                             ))
                             continue
                         }
@@ -869,8 +858,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                         severity: .error,
                         code: "DFT_FAULT_SEMANTICS_UNAVAILABLE",
                         message: "ATPG was blocked for fault \(fault.id) because no declared backend model is available for family \(fault.family.rawValue).",
-                        entity: fault.id,
-                        suggestedActions: ["provide_qualified_process_fault_model"]
+                        entity: fault.id
                     ))
                     continue
                 }
@@ -884,8 +872,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                     severity: .error,
                     code: "DFT_FAULT_SIMULATOR_MISSING",
                     message: "Fault \(fault.id) cannot be marked detected without an independently replayable simulation.",
-                    entity: fault.id,
-                    suggestedActions: ["provide_canonical_fault_simulator", "inject_a_qualified_fault_model"]
+                    entity: fault.id
                 ))
               }
             }
@@ -977,8 +964,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                 diagnostics.append(DFTDiagnostic(
                     severity: .error,
                     code: "DFT_ATPG_BLOCKED",
-                    message: "ATPG produced partial evidence but cannot claim coverage because unsupported or untestable faults remain.",
-                    suggestedActions: ["qualify_missing_fault_semantics", "increase_pattern_budget", "review_fault_exclusions"]
+                    message: "ATPG produced partial evidence without a coverage claim: \(abortedCount) aborted fault(s) against an abort limit of \(configuration.abortLimit) and \(untestableCount) untestable fault(s) remain."
                 ))
             } else if abortedCount > 0 {
                 diagnostics.append(DFTDiagnostic(
@@ -1066,7 +1052,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
             limitations: [
                 "Gate-level ATPG currently supports exhaustive binary simulation for a qualified combinational primitive subset.",
                 "Bounded sequential ATPG supports explicit DFF/SDFF SI/SE, reset/set polarity/timing/edge semantics, level-sensitive latches and bounded transition faults; unknown primitives and process-qualified timing remain blocked.",
-                "Process-specific fault families require an injected model with validated results; family declarations alone do not provide semantics, and independent ToolQualification evidence remains required."
+                "Process-specific fault families require an injected model with validated results; family declarations alone do not provide semantics, and a model result carries no qualification evidence."
             ],
             evidenceProvenance: evidenceProvenance
         )
@@ -1242,8 +1228,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                     severity: .warning,
                     code: "DFT_GATE_LEVEL_FAULT_UNTESTABLE",
                     message: "No detecting pattern was found for gate-level fault \(fault.id).",
-                    entity: fault.id,
-                    suggestedActions: ["review_fault_observability", "add_scan_observation_points"]
+                    entity: fault.id
                 ))
                 continue
             }

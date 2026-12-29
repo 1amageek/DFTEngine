@@ -34,3 +34,25 @@ public enum DFTConstraintError: Error, LocalizedError, Sendable, Hashable {
         }
     }
 }
+
+extension DFTConstraintError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .invalidPath:
+            "correct_constraint_artifact_path"
+        case .readFailed, .identityMismatch:
+            "supply_constraint_artifact_matching_reference"
+        case .loaderUnavailable:
+            "provide_constraint_loader"
+        case .modeMissing, .modeSetMismatch:
+            "declare_requested_constraint_modes"
+        case .conflictingCaseAnalysis:
+            "correct_conflicting_case_analysis"
+        case .clockMissing:
+            "declare_constraint_clock"
+        case .testSignalNotAsserted:
+            "declare_test_signal_case_analysis"
+        }
+    }
+}

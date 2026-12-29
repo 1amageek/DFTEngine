@@ -36,9 +36,9 @@ public enum DFTGateLevelMemoryBISTTransformError: Error, LocalizedError, Sendabl
         case .macroTypeMismatch(let instance, let expected, let actual):
             "Memory macro \(instance) has type \(actual); binding requires \(expected)."
         case .unsupportedMacroType(let type):
-            "Memory-BIST cell mapping does not qualify macro type \(type)."
+            "Memory-BIST cell mapping does not declare macro type \(type)."
         case .unsupportedAlgorithm(let id):
-            "Memory-BIST cell mapping does not qualify algorithm \(id)."
+            "Memory-BIST cell mapping does not declare algorithm \(id)."
         case .pinMissing(let instance, let pin):
             "Memory macro \(instance) does not contain pin \(pin)."
         case .pinDirectionInvalid(let instance, let pin):
@@ -53,6 +53,36 @@ public enum DFTGateLevelMemoryBISTTransformError: Error, LocalizedError, Sendabl
             "Memory-BIST control signal \(name) conflicts with an existing port."
         case .transformedDesignInvalid(let message):
             "Transformed memory-BIST design is invalid: \(message)"
+        }
+    }
+}
+
+extension DFTGateLevelMemoryBISTTransformError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .gateDesignMissing:
+            "provide_canonical_gate_design"
+        case .topModuleMissing:
+            "correct_top_design_name"
+        case .mappingInvalid:
+            "correct_memory_bist_cell_mapping"
+        case .targetSetMismatch:
+            "correct_bist_target_instances"
+        case .duplicateBinding:
+            "remove_duplicate_memory_macro_binding"
+        case .macroMissing, .macroTypeMismatch:
+            "correct_memory_macro_binding"
+        case .unsupportedMacroType, .unsupportedAlgorithm:
+            "declare_memory_macro_and_algorithm_mapping"
+        case .pinMissing, .pinDirectionInvalid:
+            "correct_memory_macro_pin_binding"
+        case .pinNetMissing,
+             .clockDomainMismatch,
+             .generatedNameCollision,
+             .controlSignalConflict,
+             .transformedDesignInvalid:
+            nil
         }
     }
 }

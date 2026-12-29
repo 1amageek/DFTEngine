@@ -9,7 +9,7 @@ public extension DFTRequest {
             issues.append(DFTRequestValidationIssue(
                 code: "DFT_SCHEMA_VERSION_UNSUPPORTED",
                 message: "Request schema version \(schemaVersion) is not supported.",
-                suggestedActions: ["upgrade_request_schema"]
+                suggestedActions: ["provide_supported_schema_version"]
             ))
         }
         if runID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -32,7 +32,7 @@ public extension DFTRequest {
                 code: "DFT_OPERATION_MISMATCH",
                 message: "The request declares \(self.operation.rawValue) but the executor is \(operation.rawValue).",
                 entity: "operation",
-                suggestedActions: ["use_matching_executor"]
+                suggestedActions: ["correct_request_operation"]
             ))
         }
         if design.topDesignName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -76,7 +76,7 @@ public extension DFTRequest {
                 code: "DFT_PDK_DIGEST_INVALID",
                 message: "The PDK digest must be a SHA-256 value.",
                 entity: "pdk.digest",
-                suggestedActions: ["verify_pdk_manifest_integrity"]
+                suggestedActions: ["provide_sha256_pdk_digest"]
             ))
         }
         do {
@@ -86,7 +86,7 @@ public extension DFTRequest {
                 code: "DFT_PDK_IDENTITY_MISMATCH",
                 message: error.localizedDescription,
                 entity: "pdk",
-                suggestedActions: ["repair_pdk_reference_identity"]
+                suggestedActions: ["correct_pdk_reference_identity"]
             ))
         }
         issues.append(contentsOf: validateArtifact(
@@ -147,7 +147,7 @@ public extension DFTRequest {
                     code: "DFT_INPUT_MATERIALIZATION_CONFLICT",
                     message: "One materialization cannot identify different immutable content.",
                     entity: materialization,
-                    suggestedActions: ["repair_artifact_availability"]
+                    suggestedActions: ["correct_artifact_materialization"]
                 ))
             } else {
                 materializations[materialization] = binding.reference.id
@@ -196,7 +196,7 @@ public extension DFTRequest {
                     code: "DFT_CELL_LIBRARY_DIGEST_INVALID",
                     message: "The cell-library manifest digest must be a SHA-256 value.",
                     entity: "cellLibrary.manifestDigest",
-                    suggestedActions: ["verify_cell_library_manifest_integrity"]
+                    suggestedActions: ["provide_sha256_cell_library_manifest_digest"]
                 ))
             }
         }
@@ -226,7 +226,7 @@ public extension DFTRequest {
                     code: "DFT_SCAN_IMPLEMENTATION_DESIGN_MISMATCH",
                     message: "Scan implementation must identify the exact ATPG input design.",
                     entity: "scanImplementation.transformedDesignDigest",
-                    suggestedActions: ["bind_atpg_to_the_scan_transformed_design"]
+                    suggestedActions: ["supply_scan_implementation_matching_design"]
                 ))
             }
             if operation != .atpg {
@@ -234,7 +234,7 @@ public extension DFTRequest {
                     code: "DFT_SCAN_IMPLEMENTATION_OPERATION_INVALID",
                     message: "Realized scan implementation evidence is an ATPG execution input.",
                     entity: "scanImplementation",
-                    suggestedActions: ["attach_scan_implementation_to_atpg_only"]
+                    suggestedActions: ["remove_scan_implementation"]
                 ))
             }
         }
@@ -247,7 +247,7 @@ public extension DFTRequest {
                     code: "DFT_CELL_LIBRARY_MISSING",
                     message: "Scan insertion requires a process-scoped cell library binding manifest.",
                     entity: "cellLibrary",
-                    suggestedActions: ["attach_cell_library_binding_manifest", "qualify_scan_cell_mapping"]
+                    suggestedActions: ["attach_cell_library_binding_manifest"]
                 ))
             }
             if scanArchitecture == nil {
@@ -277,14 +277,14 @@ public extension DFTRequest {
                     code: "DFT_SCAN_PORT_REMOVAL_UNSUPPORTED",
                     message: "The native scan transformer preserves functional ports and cannot honor a port-removal policy.",
                     entity: "insertionPolicy.preserveFunctionalPorts",
-                    suggestedActions: ["preserve_functional_ports", "select_a_qualified_external_backend"]
+                    suggestedActions: ["preserve_functional_ports"]
                 ))
             } else if insertionPolicy?.allowUnknownCells == true {
                 issues.append(DFTRequestValidationIssue(
                     code: "DFT_UNKNOWN_SCAN_CELLS_UNSUPPORTED",
                     message: "Unknown sequential cells cannot be accepted without an explicit process-scoped cell binding.",
                     entity: "insertionPolicy.allowUnknownCells",
-                    suggestedActions: ["provide_complete_scan_cell_bindings", "disable_unknown_cell_acceptance"]
+                    suggestedActions: ["disable_unknown_cell_acceptance"]
                 ))
             }
             if cellLibrary?.timingLibraryArtifact == nil {
@@ -309,7 +309,7 @@ public extension DFTRequest {
                     code: "DFT_SCAN_ARCHITECTURE_MISSING",
                     message: "ATPG requires a declared scan architecture.",
                     entity: "scanArchitecture",
-                    suggestedActions: ["run_scan_insertion_first"]
+                    suggestedActions: ["declare_scan_domains_and_chains"]
                 ))
             }
             if let universe = faultUniverse {
@@ -346,7 +346,7 @@ public extension DFTRequest {
                     code: "DFT_BIST_TARGET_BINDINGS_MISSING",
                     message: "Logic BIST requires explicit target input/output pin bindings for canonical gate transformation.",
                     entity: "bistConfiguration.targetBindings",
-                    suggestedActions: ["declare_bist_target_pin_bindings", "use_a_declared_structure_only_in_an_external_backend"]
+                    suggestedActions: ["declare_bist_target_pin_bindings"]
                 ))
             } else if let configuration = bistConfiguration,
                       configuration.kind == .logic {
@@ -377,7 +377,7 @@ public extension DFTRequest {
                 code: "DFT_BIST_CELL_MAPPING_MISSING",
                 message: "Native logic BIST requires a process-bound mapping for every generated helper-cell role.",
                 entity: "bistConfiguration.logicCellMapping",
-                suggestedActions: ["attach_logic_bist_cell_mapping", "select_a_qualified_external_backend"]
+                suggestedActions: ["attach_logic_bist_cell_mapping"]
             )]
         }
         issues.append(contentsOf: validateArtifact(
@@ -390,7 +390,7 @@ public extension DFTRequest {
                 code: "DFT_BIST_CELL_MAPPING_PDK_MISMATCH",
                 message: "Logic BIST cell mapping must identify the exact request PDK.",
                 entity: "bistConfiguration.logicCellMapping",
-                suggestedActions: ["select_a_pdk_bound_bist_mapping"]
+                suggestedActions: ["supply_logic_bist_mapping_matching_request_pdk"]
             ))
             return issues
         }
@@ -408,7 +408,7 @@ public extension DFTRequest {
                 code: "DFT_BIST_CELL_MAPPING_INVALID",
                 message: "Logic BIST helper-cell types must be non-empty and the controller mapping must match the requested controller.",
                 entity: "bistConfiguration.logicCellMapping",
-                suggestedActions: ["repair_logic_bist_cell_mapping"]
+                suggestedActions: ["correct_logic_bist_cell_mapping"]
             ))
         }
         let targetInstances = Set(configuration.targetInstances)
@@ -418,7 +418,7 @@ public extension DFTRequest {
                 code: "DFT_BIST_TARGET_SET_MISMATCH",
                 message: "Logic BIST target instances must exactly match the bound target instances.",
                 entity: "bistConfiguration.targetInstances",
-                suggestedActions: ["align_bist_targets_and_bindings"]
+                suggestedActions: ["correct_bist_target_instances"]
             ))
         }
         if mapping.prpgPolynomialTaps.isEmpty
@@ -433,7 +433,7 @@ public extension DFTRequest {
                 code: "DFT_BIST_ALGORITHM_CONTRACT_INVALID",
                 message: "Logic BIST requires unique positive PRPG/MISR taps and a non-empty binary expected signature.",
                 entity: "bistConfiguration.logicCellMapping",
-                suggestedActions: ["repair_bist_polynomials_and_signature"]
+                suggestedActions: ["correct_bist_polynomials_and_signature"]
             ))
         }
         return issues
@@ -471,7 +471,7 @@ public extension DFTRequest {
                 code: "DFT_BIST_MEMORY_CELL_MAPPING_PDK_MISMATCH",
                 message: "Memory-BIST mapping must identify the exact request PDK.",
                 entity: "bistConfiguration.memoryCellMapping",
-                suggestedActions: ["select_a_pdk_bound_memory_bist_mapping"]
+                suggestedActions: ["supply_memory_bist_mapping_matching_request_pdk"]
             ))
         }
         let cellTypes = [
@@ -487,7 +487,7 @@ public extension DFTRequest {
                 code: "DFT_BIST_MEMORY_CELL_MAPPING_INVALID",
                 message: "Memory-BIST helper-cell types must be non-empty and the controller mapping must match the request.",
                 entity: "bistConfiguration.memoryCellMapping",
-                suggestedActions: ["repair_memory_bist_cell_mapping"]
+                suggestedActions: ["correct_memory_bist_cell_mapping"]
             ))
         }
         let targetNames = configuration.targetInstances
@@ -500,7 +500,7 @@ public extension DFTRequest {
                 code: "DFT_BIST_MEMORY_TARGET_SET_MISMATCH",
                 message: "Memory-BIST targets must exactly match unique macro bindings.",
                 entity: "bistConfiguration.targetInstances",
-                suggestedActions: ["align_memory_bist_targets_and_bindings"]
+                suggestedActions: ["correct_bist_target_instances"]
             ))
         }
         let macroTypes = Set(bindings.map(\.macroType))
@@ -509,9 +509,9 @@ public extension DFTRequest {
             || !algorithmIDs.isSubset(of: Set(mapping.supportedAlgorithmIDs)) {
             issues.append(DFTRequestValidationIssue(
                 code: "DFT_BIST_MEMORY_CAPABILITY_UNQUALIFIED",
-                message: "Memory-BIST mapping does not qualify every bound macro type and algorithm.",
+                message: "Memory-BIST mapping does not declare every bound macro type and algorithm.",
                 entity: "bistConfiguration.memoryCellMapping",
-                suggestedActions: ["qualify_memory_macro_and_algorithm_mapping"]
+                suggestedActions: ["declare_memory_macro_and_algorithm_mapping"]
             ))
         }
         return issues
@@ -596,7 +596,7 @@ public extension DFTRequest {
                 code: "DFT_STANDARD_PATTERN_EXPORT_UNQUALIFIED",
                 message: "The native backend does not yet provide a qualified cycle-accurate STIL or WGL exporter.",
                 entity: "atpgConfiguration.patternFormat",
-                suggestedActions: ["use_json_pattern_ir", "select_a_qualified_standard_pattern_backend"]
+                suggestedActions: ["select_json_pattern_format"]
             ))
         }
         let contractTypes = configuration.sequentialCellContracts.flatMap(\.cellTypes)
@@ -766,7 +766,7 @@ public extension DFTRequest {
                     code: "DFT_COMPRESSION_CHANNEL_CONFLICT",
                     message: "External compression channels must be mutually distinct and must not reuse control or internal-chain signal names.",
                     entity: "scanArchitecture.compression",
-                    suggestedActions: ["rename_compression_channels"]
+                    suggestedActions: ["provide_distinct_compression_channel_names"]
                 ))
             }
             if !compression.scanInputSignals.isEmpty,
@@ -777,7 +777,7 @@ public extension DFTRequest {
                         code: "DFT_COMPRESSION_RATIO_MISMATCH",
                         message: "Declared compression ratio \(ratio) does not match \(chainCount) internal chains over \(compression.scanInputSignals.count) external scan inputs.",
                         entity: "scanArchitecture.compression.ratio",
-                        suggestedActions: ["align_compression_ratio_with_channels"]
+                        suggestedActions: ["correct_compression_ratio"]
                     ))
                 }
             }

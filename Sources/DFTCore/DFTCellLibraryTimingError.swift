@@ -1,6 +1,7 @@
 import Foundation
 
 public enum DFTCellLibraryTimingError: Error, LocalizedError, Sendable, Hashable {
+    case loaderUnavailable
     case bindingGroupMissing(String)
     case timingCellMissing(bindingID: String, cellName: String)
     case requiredPinMissing(bindingID: String, pinName: String)
@@ -11,6 +12,8 @@ public enum DFTCellLibraryTimingError: Error, LocalizedError, Sendable, Hashable
 
     public var errorDescription: String? {
         switch self {
+        case .loaderUnavailable:
+            return "DFT cell timing library loading is unavailable for this execution path."
         case .bindingGroupMissing(let bindingID):
             return "DFT binding \(bindingID) has no legal replacement group."
         case .timingCellMissing(let bindingID, let cellName):
@@ -25,6 +28,24 @@ public enum DFTCellLibraryTimingError: Error, LocalizedError, Sendable, Hashable
             return "DFT binding \(bindingID) sequential pin mismatch: expected \(expected), got \(actual)."
         case .clockToQArcMissing(let bindingID, let cellName):
             return "DFT binding \(bindingID) timing cell \(cellName) has no clock-to-Q arc."
+        }
+    }
+}
+
+extension DFTCellLibraryTimingError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .loaderUnavailable:
+            "provide_timing_library_loader"
+        case .bindingGroupMissing,
+             .timingCellMissing,
+             .requiredPinMissing,
+             .sequentialModelMissing,
+             .sequentialPinsUnavailable,
+             .sequentialPinMismatch,
+             .clockToQArcMissing:
+            "supply_timing_library_matching_cell_bindings"
         }
     }
 }

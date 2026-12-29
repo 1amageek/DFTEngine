@@ -83,7 +83,7 @@ public struct DeterministicScanInsertionEngine: ScanInserting {
                     code: "DFT_CONSTRAINT_VALIDATION_FAILED",
                     message: error.localizedDescription,
                     entity: "constraints",
-                    actions: ["provide_constraint_loader", "repair_test_mode_constraints"]
+                    actions: DFTInputCorrection.actions(for: error)
                 )
             }
             let plan: DFTScanPlan
@@ -98,7 +98,7 @@ public struct DeterministicScanInsertionEngine: ScanInserting {
                     code: "DFT_SCAN_PLAN_INVALID",
                     message: error.localizedDescription,
                     entity: architecture.name,
-                    actions: ["repair_scan_architecture"]
+                    actions: DFTInputCorrection.actions(for: error)
                 )
             }
             try Task.checkCancellation()
@@ -112,7 +112,7 @@ public struct DeterministicScanInsertionEngine: ScanInserting {
                     code: "DFT_CELL_LIBRARY_MISSING",
                     message: "Scan insertion requires a process-scoped cell library binding manifest.",
                     entity: "cellLibrary",
-                    actions: ["attach_cell_library_binding_manifest", "qualify_scan_cell_mapping"]
+                    actions: ["attach_cell_library_binding_manifest"]
                 )
             }
             guard let cellLibraryLoader else {
@@ -124,7 +124,7 @@ public struct DeterministicScanInsertionEngine: ScanInserting {
                     code: "DFT_CELL_LIBRARY_LOADER_MISSING",
                     message: "Scan insertion cannot verify the process-scoped cell library manifest.",
                     entity: cellLibraryReference.artifact.id.description,
-                    actions: ["provide_cell_library_loader", "persist_cell_library_manifest"]
+                    actions: ["provide_cell_library_loader"]
                 )
             }
 
@@ -137,8 +137,10 @@ public struct DeterministicScanInsertionEngine: ScanInserting {
                     )
                 )
                 try validate(cellLibrary: cellLibrary, reference: cellLibraryReference, pdk: request.pdk)
-                guard let timingReference = cellLibraryReference.timingLibraryArtifact,
-                      let timingLibraryLoader else {
+                guard let timingLibraryLoader else {
+                    throw DFTCellLibraryTimingError.loaderUnavailable
+                }
+                guard let timingReference = cellLibraryReference.timingLibraryArtifact else {
                     throw DFTCellLibraryTimingError.timingCellMissing(
                         bindingID: "<all>",
                         cellName: "<timing-library>"
@@ -161,7 +163,7 @@ public struct DeterministicScanInsertionEngine: ScanInserting {
                     code: "DFT_CELL_LIBRARY_LOAD_FAILED",
                     message: error.localizedDescription,
                     entity: cellLibraryReference.artifact.id.description,
-                    actions: ["verify_cell_library_digest", "align_cell_library_with_pdk", "attach_qualification_evidence"]
+                    actions: DFTInputCorrection.actions(for: error)
                 )
             }
 
@@ -174,7 +176,7 @@ public struct DeterministicScanInsertionEngine: ScanInserting {
                     code: "DFT_DESIGN_LOADER_MISSING",
                     message: "Scan insertion requires a canonical LogicDesignSnapshot loader; declared architecture metadata alone is insufficient.",
                     entity: "design.artifact",
-                    actions: ["provide_gate_level_design_loader", "run_logic_elaboration_or_gate_parse"]
+                    actions: ["provide_design_loader"]
                 )
             }
 
@@ -193,7 +195,7 @@ public struct DeterministicScanInsertionEngine: ScanInserting {
                     code: "DFT_DESIGN_LOAD_FAILED",
                     message: error.localizedDescription,
                     entity: request.design.artifact.id.description,
-                    actions: ["verify_design_artifact_digest", "provide_valid_gate_level_snapshot"]
+                    actions: DFTInputCorrection.actions(for: error)
                 )
             }
 
@@ -215,7 +217,7 @@ public struct DeterministicScanInsertionEngine: ScanInserting {
                     code: "DFT_GATE_LEVEL_TRANSFORM_FAILED",
                     message: error.localizedDescription,
                     entity: request.design.topDesignName,
-                    actions: ["repair_gate_level_design", "align_scan_architecture_with_sequential_cells"]
+                    actions: DFTInputCorrection.actions(for: error)
                 )
             }
 
@@ -404,8 +406,8 @@ public struct DeterministicScanInsertionEngine: ScanInserting {
                 "physical_scan_routing": .unsupported
             ],
             limitations: [
-                "The binding manifest is verified, but process-qualified timing arcs and legal library mapping require M6 evidence.",
-                "Top-level scan observability routing and physical legality require downstream physical-design and signoff evidence.",
+                "The binding manifest is verified; process-qualified timing arcs and legal library mapping are not established.",
+                "Top-level scan observability routing and physical legality are not checked.",
                 "A self-declared evidenceProvenance status is not promoted to process evidenceProvenance by this backend."
             ],
             evidenceProvenance: evidenceProvenance

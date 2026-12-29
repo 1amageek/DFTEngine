@@ -35,3 +35,25 @@ public enum DFTCellLibraryError: Error, LocalizedError, Sendable, Hashable {
         }
     }
 }
+
+extension DFTCellLibraryError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .unsupportedFormat:
+            "provide_supported_cell_library_format"
+        case .invalidPath:
+            "correct_cell_library_path"
+        case .readFailed, .byteCountMismatch, .artifactDigestMismatch:
+            "supply_cell_library_matching_reference"
+        case .manifestDecodeFailed:
+            "correct_cell_library_manifest_syntax"
+        case .manifestDigestMismatch:
+            "correct_cell_library_manifest_digest"
+        case .referenceMismatch:
+            "correct_cell_library_reference"
+        case .invalidManifest:
+            "correct_cell_library_manifest"
+        }
+    }
+}

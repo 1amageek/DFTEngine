@@ -1,3 +1,4 @@
+import DFTCore
 import Foundation
 import LogicIR
 import LogicDesignSerialization
@@ -60,6 +61,36 @@ public enum DFTGateLevelScanTransformError: Error, LocalizedError, Sendable, Has
         case .transformedDesignInvalid(let diagnostics):
             let messages = diagnostics.map(\.message).joined(separator: "; ")
             return "Transformed gate design failed validation: \(messages)"
+        }
+    }
+}
+
+extension DFTGateLevelScanTransformError: DFTInputDefectReporting {
+    /// The single correction for the defective input, or `nil` when no input is defective.
+    public var inputCorrection: String? {
+        switch self {
+        case .topModuleMissing:
+            "correct_top_design_name"
+        case .elementCountMismatch, .domainElementCountMismatch:
+            "correct_estimated_scan_element_count"
+        case .cellLibraryBindingMissing:
+            "declare_cell_library_binding"
+        case .scanCellMappingMismatch:
+            "correct_scan_cell_name"
+        case .compressionConfigurationInvalid:
+            "declare_scan_compression_cell_mapping"
+        case .noSequentialCells,
+             .cellPinContractMissing,
+             .clockConnectivityUnresolved,
+             .resetConnectivityUnresolved,
+             .sequentialCellUnsupported,
+             .outputPinMissing,
+             .controlPortConflict,
+             .portNetMissing,
+             .generatedNetConflict,
+             .compressionCellConflict,
+             .transformedDesignInvalid:
+            nil
         }
     }
 }
