@@ -624,8 +624,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                             severity: .error,
                             code: "DFT_PROCESS_FAULT_MODEL_MISSING",
                             message: "Process-specific fault \(fault.id) has no process fault model available for evaluation.",
-                            entity: fault.id,
-                            suggestedActions: ["provide_process_fault_model"]
+                            entity: fault.id
                         ))
                         continue
                     }
@@ -761,8 +760,7 @@ public struct DeterministicATPGEngine: ATPGExecuting {
                                 severity: .error,
                                 code: "DFT_PROCESS_FAULT_PATTERN_VERIFIER_MISSING",
                                 message: "Detected process fault \(fault.id) requires a non-self verifier with a distinct identity.",
-                                entity: fault.id,
-                                suggestedActions: ["provide_process_fault_pattern_verifier"]
+                                entity: fault.id
                             ))
                             continue
                         }

@@ -41,15 +41,13 @@ extension DFTCellLibraryError: DFTInputDefectReporting {
     public var inputCorrection: String? {
         switch self {
         case .unsupportedFormat:
-            "provide_supported_cell_library_format"
+            "provide_supported_library_format"
         case .invalidPath:
-            "correct_cell_library_path"
-        case .readFailed, .byteCountMismatch, .artifactDigestMismatch:
-            "supply_cell_library_matching_reference"
+            "correct_library_artifact_path"
+        case .readFailed, .byteCountMismatch, .artifactDigestMismatch, .manifestDigestMismatch:
+            "supply_library_artifact_matching_reference"
         case .manifestDecodeFailed:
             "correct_cell_library_manifest_syntax"
-        case .manifestDigestMismatch:
-            "correct_cell_library_manifest_digest"
         case .referenceMismatch:
             "correct_cell_library_reference"
         case .invalidManifest:

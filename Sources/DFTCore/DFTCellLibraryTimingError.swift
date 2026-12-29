@@ -38,14 +38,12 @@ extension DFTCellLibraryTimingError: DFTInputDefectReporting {
         switch self {
         case .loaderUnavailable:
             "provide_timing_library_loader"
-        case .bindingGroupMissing,
-             .timingCellMissing,
-             .requiredPinMissing,
-             .sequentialModelMissing,
-             .sequentialPinsUnavailable,
-             .sequentialPinMismatch,
-             .clockToQArcMissing:
-            "supply_timing_library_matching_cell_bindings"
+        case .bindingGroupMissing:
+            "declare_legal_replacement_group"
+        case .timingCellMissing, .requiredPinMissing, .sequentialModelMissing, .clockToQArcMissing:
+            "supply_timing_library_covering_cell_bindings"
+        case .sequentialPinsUnavailable, .sequentialPinMismatch:
+            nil
         }
     }
 }

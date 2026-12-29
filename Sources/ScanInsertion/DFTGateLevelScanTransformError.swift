@@ -71,15 +71,13 @@ extension DFTGateLevelScanTransformError: DFTInputDefectReporting {
         switch self {
         case .topModuleMissing:
             "correct_top_design_name"
-        case .elementCountMismatch, .domainElementCountMismatch:
+        case .elementCountMismatch:
             "correct_estimated_scan_element_count"
-        case .cellLibraryBindingMissing:
-            "declare_cell_library_binding"
-        case .scanCellMappingMismatch:
-            "correct_scan_cell_name"
-        case .compressionConfigurationInvalid:
-            "declare_scan_compression_cell_mapping"
         case .noSequentialCells,
+             .cellLibraryBindingMissing,
+             .scanCellMappingMismatch,
+             .domainElementCountMismatch,
+             .compressionConfigurationInvalid,
              .cellPinContractMissing,
              .clockConnectivityUnresolved,
              .resetConnectivityUnresolved,

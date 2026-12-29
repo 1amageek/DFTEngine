@@ -43,9 +43,8 @@ extension DFTArtifactStoreError: DFTInputDefectReporting {
             "provide_a_path_safe_run_id"
         case .readFailed, .artifactMissing:
             "supply_artifact_matching_reference"
-        case .pathOutsideRoot:
-            "correct_artifact_path"
-        case .invalidFileName,
+        case .pathOutsideRoot,
+             .invalidFileName,
              .invalidArtifactID,
              .artifactConflict,
              .directoryCreationFailed,

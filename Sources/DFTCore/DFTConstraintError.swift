@@ -45,7 +45,7 @@ extension DFTConstraintError: DFTInputDefectReporting {
             "supply_constraint_artifact_matching_reference"
         case .loaderUnavailable:
             "provide_constraint_loader"
-        case .modeMissing, .modeSetMismatch:
+        case .modeMissing:
             "declare_requested_constraint_modes"
         case .conflictingCaseAnalysis:
             "correct_conflicting_case_analysis"
@@ -53,6 +53,8 @@ extension DFTConstraintError: DFTInputDefectReporting {
             "declare_constraint_clock"
         case .testSignalNotAsserted:
             "declare_test_signal_case_analysis"
+        case .modeSetMismatch:
+            nil
         }
     }
 }

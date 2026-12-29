@@ -73,11 +73,11 @@ extension DFTGateLevelMemoryBISTTransformError: DFTInputDefectReporting {
             "remove_duplicate_memory_macro_binding"
         case .macroMissing, .macroTypeMismatch:
             "correct_memory_macro_binding"
-        case .unsupportedMacroType, .unsupportedAlgorithm:
-            "declare_memory_macro_and_algorithm_mapping"
         case .pinMissing, .pinDirectionInvalid:
             "correct_memory_macro_pin_binding"
-        case .pinNetMissing,
+        case .unsupportedMacroType,
+             .unsupportedAlgorithm,
+             .pinNetMissing,
              .clockDomainMismatch,
              .generatedNameCollision,
              .controlSignalConflict,

@@ -47,12 +47,10 @@ extension DFTDesignLoaderError: DFTInputDefectReporting {
             "provide_supported_design_format"
         case .invalidPath:
             "correct_design_artifact_path"
-        case .readFailed, .byteCountMismatch, .artifactDigestMismatch:
+        case .readFailed, .byteCountMismatch, .artifactDigestMismatch, .designDigestMismatch:
             "supply_design_matching_reference"
         case .snapshotDecodeFailed:
             "correct_design_snapshot_syntax"
-        case .designDigestMismatch:
-            "correct_design_digest"
         case .topDesignMismatch:
             "correct_top_design_name"
         case .gateDesignMissing, .gateDesignInvalid:

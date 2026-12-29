@@ -33,11 +33,16 @@ receives. The agent or human chooses the test strategy.
 `suggestedActions` holds at most one entry. It is present only when the entry
 names the correction of one defective input: a missing, malformed or
 inconsistent request field, an undefined reference, an unreadable or mismatching
-artifact, an unsupported schema, format or option, or an unavailable injected
-provider. For a refused limit the entry is the name of the control, such as
-`atpgConfiguration.maximumExhaustiveInputCount`, without a value. It is empty for
-search results, simulation, model, verifier and transformation failures.
-`DFTInputDefectReporting` states this decision for each typed error.
+artifact, an unsupported schema, format or option, or an unavailable loader for
+an artifact that the request declares. For a refused limit the entry is the name
+of the control, such as `atpgConfiguration.maximumExhaustiveInputCount`, without
+a value.
+
+It is empty for search results, for simulation, model, verifier and
+transformation failures, for an absent process fault model or verifier, and for
+a conflict between two inputs where either one may be wrong; the message then
+names both inputs. `DFTInputDefectReporting` states this decision for each typed
+error.
 
 A process fault model, its verifier and an external DFT engine are separate
 producers. Diagnostics inside a validated external result are relayed as received.
@@ -59,6 +64,7 @@ establish.
 | A failed scan transformation returns facts only | `scanTransformFailureReportsFactsOnly` |
 | A refused limit names its control and applied value | `refusedInputLimitNamesItsControl` |
 | Defective artifacts name one correction | `defectiveInputsNameOneCorrection` |
+| Typed errors separate input defects from facts | `typedErrorsSeparateInputDefectsFromFacts` |
 | Every request issue names at most one correction | `requestIssuesNameAtMostOneCorrection` |
 | Undeclared commands and options are refused | `commandLineRefusesUndeclaredEntries` |
 | The operation and engine catalogs are exact | `catalogListsExecutableOperationsOnly` |

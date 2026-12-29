@@ -39,7 +39,7 @@ extension DFTLogicBISTCellMappingError: DFTInputDefectReporting {
         case .decodeFailed:
             "correct_logic_bist_mapping_syntax"
         case .contentMismatch:
-            "correct_inline_logic_bist_mapping"
+            nil
         }
     }
 }

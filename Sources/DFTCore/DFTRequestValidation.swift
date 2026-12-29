@@ -505,13 +505,13 @@ public extension DFTRequest {
         }
         let macroTypes = Set(bindings.map(\.macroType))
         let algorithmIDs = Set(bindings.map(\.algorithmID))
-        if !macroTypes.isSubset(of: Set(mapping.supportedMacroTypes))
-            || !algorithmIDs.isSubset(of: Set(mapping.supportedAlgorithmIDs)) {
+        let unmappedMacroTypes = macroTypes.subtracting(mapping.supportedMacroTypes).sorted()
+        let unmappedAlgorithmIDs = algorithmIDs.subtracting(mapping.supportedAlgorithmIDs).sorted()
+        if !unmappedMacroTypes.isEmpty || !unmappedAlgorithmIDs.isEmpty {
             issues.append(DFTRequestValidationIssue(
                 code: "DFT_BIST_MEMORY_CAPABILITY_UNQUALIFIED",
-                message: "Memory-BIST mapping does not declare every bound macro type and algorithm.",
-                entity: "bistConfiguration.memoryCellMapping",
-                suggestedActions: ["declare_memory_macro_and_algorithm_mapping"]
+                message: "Memory-BIST mapping does not declare macro types \(unmappedMacroTypes) and algorithms \(unmappedAlgorithmIDs) used by the bindings.",
+                entity: "bistConfiguration.memoryCellMapping"
             ))
         }
         return issues

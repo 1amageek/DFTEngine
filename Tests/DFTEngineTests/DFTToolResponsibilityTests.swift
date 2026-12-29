@@ -71,8 +71,8 @@ extension DFTEngineImplementationTests {
         let missing = try await DeterministicATPGEngine(
             constraintLoader: FixtureConstraintLoader()
         ).execute(makeProcessSpecificATPGRequest())
-        #expect(try diagnostic("DFT_PROCESS_FAULT_MODEL_MISSING", in: missing).suggestedActions
-            == ["provide_process_fault_model"])
+        #expect(try diagnostic("DFT_PROCESS_FAULT_MODEL_MISSING", in: missing)
+            .suggestedActions.isEmpty)
     }
 
     @Test("a failed scan transformation reports facts without a proposal")
@@ -174,8 +174,33 @@ extension DFTEngineImplementationTests {
                 logicCellMapping: mapping
             )
         ))
-        #expect(try diagnostic("DFT_BIST_CELL_MAPPING_LOAD_FAILED", in: bist).suggestedActions
-            == ["correct_inline_logic_bist_mapping"])
+        let conflict = try diagnostic("DFT_BIST_CELL_MAPPING_LOAD_FAILED", in: bist)
+        #expect(conflict.message.contains("does not match"))
+        #expect(conflict.suggestedActions.isEmpty)
+    }
+
+    @Test("typed errors separate input defects from facts")
+    func typedErrorsSeparateInputDefectsFromFacts() {
+        let corrections: [(any Error, [String])] = [
+            (DFTDesignLoaderError.designDigestMismatch(expected: "a", actual: "b"),
+             ["supply_design_matching_reference"]),
+            (DFTCellLibraryTimingError.bindingGroupMissing("b"), ["declare_legal_replacement_group"]),
+            (DFTScanPlanningError.maximumChainLengthExceeded(domainID: "core", actual: 9, maximum: 4),
+             ["scanArchitecture.domains.core.maximumChainLength"]),
+            (DFTGateLevelBISTTransformError.targetInstanceMissing("u0"), ["correct_bist_target_instances"]),
+            (DFTConstraintError.modeSetMismatch(expected: ["a"], actual: ["b"]), []),
+            (DFTCellLibraryTimingError.sequentialPinMismatch(bindingID: "b", expected: "D", actual: "E"), []),
+            (DFTGateLevelScanTransformError.scanCellMappingMismatch(
+                functionalType: "DFF", expected: "SDFF", actual: "SDFFX"), []),
+            (DFTGateLevelScanTransformError.domainElementCountMismatch(
+                domainID: "core", expected: 1, actual: 2), []),
+            (DFTGateLevelMemoryBISTTransformError.unsupportedAlgorithm("march"), []),
+            (GateLevelATPGError.simulationFailed(faultID: "f", message: "m"), []),
+            (CancellationError(), []),
+        ]
+        for (error, expected) in corrections {
+            #expect(DFTInputCorrection.actions(for: error) == expected, "\(error)")
+        }
     }
 
     @Test("request issues name at most one correction")
@@ -247,13 +272,7 @@ extension DFTEngineImplementationTests {
         let router = try #require(reports.last)
         #expect(Set(router.capabilities.keys)
             == ["scan_insertion", "atpg", "bist", "operation_routing"])
-        for operation in ["scanInsertion", "atpg", "bist"] {
-            let decoded = try JSONDecoder().decode(DFTOperation.self, from: Data("\"\(operation)\"".utf8))
-            #expect(decoded.rawValue == operation)
-        }
-        #expect(throws: DecodingError.self) {
-            _ = try JSONDecoder().decode(DFTOperation.self, from: Data("\"review\"".utf8))
-        }
+        #expect(DFTOperation.allCases.map(\.rawValue) == ["scanInsertion", "atpg", "bist"])
     }
 
     /// Executes scan insertion on a two-flop design with the supplied inputs.

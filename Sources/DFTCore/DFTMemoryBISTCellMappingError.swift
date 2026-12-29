@@ -39,7 +39,7 @@ extension DFTMemoryBISTCellMappingError: DFTInputDefectReporting {
         case .decodeFailed:
             "correct_memory_bist_mapping_syntax"
         case .contentMismatch:
-            "correct_inline_memory_bist_mapping"
+            nil
         }
     }
 }
