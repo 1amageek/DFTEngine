@@ -91,8 +91,23 @@ public struct DFTExternalToolExecutor: Sendable {
                 reading: artifactReader
             )
         }
+        // A foreign action cannot be shown to correct only defective input.
+        // The raw response remains available in the retained artifact.
+        let diagnostics = result.dftDiagnostics.map { diagnostic in
+            var fact = diagnostic
+            fact.suggestedActions = []
+            return fact
+        }
         guard let artifactStore else {
-            return result
+            return try DFTResult(
+                schemaVersion: result.schemaVersion,
+                runID: result.runID,
+                status: result.status,
+                diagnostics: diagnostics,
+                artifactBindings: result.artifactBindings,
+                provenance: result.provenance,
+                payload: result.payload
+            )
         }
         let persistedBindings = try await artifactStore.storeBatch(
             [
@@ -124,7 +139,7 @@ public struct DFTExternalToolExecutor: Sendable {
             schemaVersion: result.schemaVersion,
             runID: result.runID,
             status: result.status,
-            diagnostics: result.dftDiagnostics,
+            diagnostics: diagnostics,
             artifactBindings: result.artifactBindings + persistedBindings,
             provenance: result.provenance,
             payload: result.payload

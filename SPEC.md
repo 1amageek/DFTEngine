@@ -45,7 +45,9 @@ names both inputs. `DFTInputDefectReporting` states this decision for each typed
 error.
 
 A process fault model, its verifier and an external DFT engine are separate
-producers. Diagnostics inside a validated external result are relayed as received.
+producers. Actions inside an external engine's result are cleared, because this
+package cannot establish that they only correct input. Its other diagnostic fields
+are unchanged, and the retained raw response keeps the original.
 
 ### Operations
 
@@ -67,4 +69,5 @@ establish.
 | Typed errors separate input defects from facts | `typedErrorsSeparateInputDefectsFromFacts` |
 | Every request issue names at most one correction | `requestIssuesNameAtMostOneCorrection` |
 | Undeclared commands and options are refused | `commandLineRefusesUndeclaredEntries` |
+| Actions supplied by an external engine are cleared and its facts are retained | `externalEngine` in `DFTEngineImplementationTests` |
 | The operation and engine catalogs are exact | `catalogListsExecutableOperationsOnly` |

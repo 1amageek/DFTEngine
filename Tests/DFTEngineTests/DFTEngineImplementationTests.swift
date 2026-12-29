@@ -2182,13 +2182,20 @@ struct DFTEngineImplementationTests {
             engineID: stubExternalBinaryDigest,
             implementationID: "stub-atpg",
             status: .blocked,
-            diagnostics: [],
+            diagnostics: [DFTDiagnostic(
+                severity: .error, code: "TOOL_ABORTED", message: "Fault f1 was aborted.", entity: "f1",
+                suggestedActions: ["insert_test_point"]
+            )],
             payload: DFTPayload(transformedDesign: nil, faultCoverage: nil),
             startedAt: Date()
         )
         let runner = StubExternalRunner(response: try DFTArtifactJSONEncoder().encode(expected))
 
         let result = try await ExternalATPGEngine(runner: runner).execute(request)
+        let facts = [DFTDiagnostic(
+            severity: .error, code: "TOOL_ABORTED", message: "Fault f1 was aborted.", entity: "f1"
+        )]
+        #expect(result.dftDiagnostics == facts)
 
         #expect(result.status == DFTExecutionStatus.blocked)
         #expect(result.runID == request.runID)
@@ -2200,6 +2207,7 @@ struct DFTEngineImplementationTests {
             artifactStore: store
         ).execute(request)
         #expect(persisted.evidence.id != expected.evidence.id)
+        #expect(persisted.dftDiagnostics == facts)
         #expect(persisted.artifactBindings.map(\.logicalID) == [
             "dft-external-result",
             "dft-external-stdout",
